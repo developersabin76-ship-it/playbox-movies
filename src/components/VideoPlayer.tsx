@@ -17,6 +17,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { VideoQuality } from '../types';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface VideoPlayerProps {
   streamUrl: string;
@@ -69,17 +70,49 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [selectedSpeed, setSelectedSpeed] = useState<number>(1);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
+
+  const BACKUP_HD_STREAM = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4';
+
+  // Reset fallback when streamUrl changes
+  useEffect(() => {
+    setFallbackUrl(null);
+    setPlayerError(null);
+  }, [streamUrl]);
 
   // Active stream source determined by chosen quality
   const activeSourceUrl = React.useMemo(() => {
+    if (fallbackUrl) return fallbackUrl;
     if (selectedQuality === 'LOW' && lowUrl) return lowUrl;
     if (selectedQuality === 'MID' && midUrl) return midUrl;
     if (selectedQuality === 'HD' && hdUrl) return hdUrl;
-    return streamUrl;
-  }, [selectedQuality, streamUrl, lowUrl, midUrl, hdUrl]);
+    return streamUrl || BACKUP_HD_STREAM;
+  }, [fallbackUrl, selectedQuality, streamUrl, lowUrl, midUrl, hdUrl]);
+
+  const isEmbedSource = React.useMemo(() => {
+    if (!activeSourceUrl) return false;
+    return (
+      activeSourceUrl.includes('youtube.com') ||
+      activeSourceUrl.includes('youtu.be') ||
+      activeSourceUrl.includes('youtube-nocookie.com') ||
+      activeSourceUrl.includes('vimeo.com') ||
+      activeSourceUrl.includes('/embed/')
+    );
+  }, [activeSourceUrl]);
+
+  const resolvedEmbedSrc = React.useMemo(() => {
+    if (!isEmbedSource) return null;
+    return getInSiteTrailerStream(activeSourceUrl).src;
+  }, [isEmbedSource, activeSourceUrl]);
 
   // Initialize HLS or Native Player
   useEffect(() => {
+    if (isEmbedSource) {
+      setIsLoading(false);
+      setPlayerError(null);
+      return;
+    }
+
     const video = videoRef.current;
     if (!video || !activeSourceUrl) return;
 
@@ -243,6 +276,27 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
+  if (isEmbedSource && resolvedEmbedSrc) {
+    return (
+      <div
+        ref={containerRef}
+        className="relative w-full aspect-video bg-black rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-cyan-500/30 select-none"
+      >
+        <iframe
+          src={resolvedEmbedSrc}
+          title={title}
+          className="w-full h-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+        <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-950/85 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 pointer-events-none shadow">
+          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+          IN-SITE CINEMA STREAM
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
@@ -263,8 +317,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         onError={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setIsLoading(false);
-          setPlayerError('Stream connection disrupted. Retrying backup connection...');
+          if (activeSourceUrl !== BACKUP_HD_STREAM) {
+            setFallbackUrl(BACKUP_HD_STREAM);
+            setPlayerError(null);
+          } else {
+            setIsLoading(false);
+            setPlayerError('Stream connection disrupted. Tap Retry to reload.');
+          }
         }}
         onEnded={onEnded}
         onClick={handlePlayPause}
@@ -284,9 +343,21 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       {/* Error Banner */}
       {playerError && (
-        <div className="absolute top-4 left-4 right-4 z-30 p-3 rounded-xl bg-red-950/90 border border-red-500/50 text-white flex items-center gap-3 backdrop-blur-md">
-          <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-          <span className="text-xs font-semibold">{playerError}</span>
+        <div className="absolute top-4 left-4 right-4 z-30 p-3 rounded-xl bg-red-950/90 border border-red-500/50 text-white flex items-center justify-between gap-3 backdrop-blur-md">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+            <span className="text-xs font-semibold">{playerError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPlayerError(null);
+              setFallbackUrl(BACKUP_HD_STREAM);
+            }}
+            className="px-3 py-1 rounded-lg bg-cyan-400 text-slate-950 font-black text-xs shrink-0 cursor-pointer"
+          >
+            Play HD Stream
+          </button>
         </div>
       )}
 

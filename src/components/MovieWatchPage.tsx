@@ -16,6 +16,7 @@ import {
 import { MovieItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { updateWatchHistoryProgress, addDownloadItem } from '../services/contentStorage';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface MovieWatchPageProps {
   movie: MovieItem;
@@ -40,6 +41,9 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
 }) => {
   const [isCopiedShare, setIsCopiedShare] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
+
+  const trailerStream = getInSiteTrailerStream(movie.trailerUrl || (movie as any).trailer || movie.videoUrl);
 
   // Subscription entitlement check
   const isSubscribed = Boolean(
@@ -111,6 +115,19 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
+          {/* Trailer Preview Toggle */}
+          <button
+            onClick={() => setIsPlayingTrailer(!isPlayingTrailer)}
+            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              isPlayingTrailer
+                ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/30'
+                : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white hover:border-cyan-500/40'
+            }`}
+          >
+            <Film className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden sm:inline">{isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}</span>
+          </button>
+
           {/* Watchlist Toggle */}
           <button
             onClick={() => onToggleWatchlist(movie.id)}
@@ -135,9 +152,43 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
         </div>
       </div>
 
-      {/* Main Video Player or Premium Barrier */}
+      {/* Main Video Player or Premium Barrier / In-App Trailer Stream */}
       <div className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden bg-black aspect-video border border-blue-950/70 shadow-2xl mb-6">
-        {isMovieLocked ? (
+        {isPlayingTrailer ? (
+          <div className="relative w-full h-full bg-black flex flex-col">
+            <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
+              <button
+                onClick={() => setIsPlayingTrailer(false)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Return to Full Movie</span>
+              </button>
+            </div>
+            <div className="absolute top-4 right-4 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              STREAMED IN LIONEL STREAM
+            </div>
+            {trailerStream.isEmbed ? (
+              <iframe
+                src={trailerStream.src}
+                title={`${movie.title} Trailer`}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            ) : (
+              <video
+                src={trailerStream.src}
+                poster={movie.backdropUrl || movie.posterUrl}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            )}
+          </div>
+        ) : isMovieLocked ? (
           <div className="absolute inset-0 z-30 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
             <div className="w-16 h-16 rounded-3xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mb-4 text-blue-400 shadow-xl shadow-blue-950/50">
               <Lock className="w-8 h-8" />
@@ -152,15 +203,25 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
               This film is available exclusively to VIP subscribers in crystal-clear 1080p Full HD with high speed offline downloads. Upgrade your pass today starting from 500 RWF / month.
             </p>
 
-            {onOpenSubscribe && (
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <button
-                onClick={onOpenSubscribe}
-                className="px-8 py-3.5 rounded-full bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-black text-sm shadow-xl shadow-blue-900/50 hover:scale-105 transition-all flex items-center gap-2"
+                onClick={() => setIsPlayingTrailer(true)}
+                className="px-6 py-3.5 rounded-full bg-slate-900 border border-cyan-500/50 hover:bg-slate-800 text-cyan-300 font-bold text-xs sm:text-sm shadow-lg flex items-center gap-2 cursor-pointer transition-transform hover:scale-105"
               >
-                <CreditCard className="w-4 h-4" />
-                <span>Upgrade to VIP Pass (From 500 RWF)</span>
+                <Film className="w-4 h-4 text-cyan-400" />
+                <span>Stream Trailer (Free HD Preview)</span>
               </button>
-            )}
+
+              {onOpenSubscribe && (
+                <button
+                  onClick={onOpenSubscribe}
+                  className="px-8 py-3.5 rounded-full bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-blue-900/50 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>Upgrade to VIP Pass (From 500 RWF)</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <VideoPlayer

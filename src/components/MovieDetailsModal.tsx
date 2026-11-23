@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   Play,
@@ -12,6 +12,7 @@ import {
   Film
 } from 'lucide-react';
 import { MovieItem, SeriesItem, UserProfile } from '../types';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface MovieDetailsModalProps {
   item: MovieItem | SeriesItem | null;
@@ -32,10 +33,13 @@ export const MovieDetailsModal: React.FC<MovieDetailsModalProps> = ({
   onPlaySeries,
   onToggleWatchlist
 }) => {
+  const [isPlayingTrailer, setIsPlayingTrailer] = useState<boolean>(false);
+
   if (!isOpen || !item) return null;
 
   const isSeries = 'seasons' in item;
   const isWatchlisted = user.watchlist.includes(item.id);
+  const trailerStream = getInSiteTrailerStream(item.trailerUrl || (item as any).trailer || item.videoUrl);
 
   const handlePlay = () => {
     onClose();
@@ -53,43 +57,86 @@ export const MovieDetailsModal: React.FC<MovieDetailsModalProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-slate-950/80 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+          className="absolute top-4 right-4 z-30 w-9 h-9 rounded-full bg-slate-950/80 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* Backdrop Banner Header */}
-        <div className="relative h-64 sm:h-80 w-full overflow-hidden bg-black">
-          <img
-            src={item.backdropUrl || item.posterUrl}
-            alt={item.title}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#080d1a] via-[#080d1a]/50 to-transparent" />
-
-          {/* Floating Action Button */}
-          <div className="absolute bottom-6 left-6 sm:left-8 flex items-center gap-3">
+        {/* Backdrop Banner Header or In-App Trailer Stream */}
+        {isPlayingTrailer ? (
+          <div className="relative h-64 sm:h-80 md:h-96 w-full overflow-hidden bg-black z-20">
+            {trailerStream.isEmbed ? (
+              <iframe
+                src={trailerStream.src}
+                title={`${item.title} Trailer`}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            ) : (
+              <video
+                src={trailerStream.src}
+                poster={item.backdropUrl || item.posterUrl}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            )}
             <button
-              onClick={handlePlay}
-              className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-blue-900/50 hover:scale-105 transition-all flex items-center gap-2"
+              onClick={() => setIsPlayingTrailer(false)}
+              className="absolute top-4 left-4 z-30 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 transition-colors shadow-2xl cursor-pointer"
             >
-              <Play className="w-4 h-4 fill-current translate-x-0.5" />
-              <span>{isSeries ? 'Watch Series Episodes' : 'Watch Movie Now'}</span>
+              <X className="w-4 h-4 text-cyan-400" />
+              <span>Back to Poster</span>
             </button>
-
-            <button
-              onClick={() => onToggleWatchlist(item.id)}
-              className={`px-4 py-3.5 rounded-2xl border text-xs font-bold transition-all flex items-center gap-2 ${
-                isWatchlisted
-                  ? 'bg-blue-600 text-white border-blue-500'
-                  : 'bg-slate-900/80 text-white border-slate-700 hover:bg-slate-800'
-              }`}
-            >
-              {isWatchlisted ? <Check className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-              <span>{isWatchlisted ? 'Saved in List' : '+ My List'}</span>
-            </button>
+            <div className="absolute top-4 right-16 z-20 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              STREAMED IN LIONEL STREAM
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="relative h-64 sm:h-80 w-full overflow-hidden bg-black">
+            <img
+              src={item.backdropUrl || item.posterUrl}
+              alt={item.title}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#080d1a] via-[#080d1a]/50 to-transparent" />
+
+            {/* Floating Action Button */}
+            <div className="absolute bottom-6 left-6 sm:left-8 flex flex-wrap items-center gap-3">
+              <button
+                onClick={handlePlay}
+                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-blue-900/50 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current translate-x-0.5" />
+                <span>{isSeries ? 'Watch Series Episodes' : 'Watch Movie Now'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsPlayingTrailer(true)}
+                className="px-4 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-600 hover:from-cyan-300 hover:to-blue-500 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-cyan-500/20 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Film className="w-4 h-4 text-slate-950" />
+                <span>Reba Trailer</span>
+              </button>
+
+              <button
+                onClick={() => onToggleWatchlist(item.id)}
+                className={`px-4 py-3.5 rounded-2xl border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                  isWatchlisted
+                    ? 'bg-blue-600 text-white border-blue-500'
+                    : 'bg-slate-900/80 text-white border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                {isWatchlisted ? <Check className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                <span>{isWatchlisted ? 'Saved in List' : '+ My List'}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Details Information Body */}
         <div className="p-6 sm:p-8 space-y-4">

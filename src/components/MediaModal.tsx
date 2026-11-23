@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { MediaItem, Review, WatchmodeSource } from '../types';
 import { searchWatchmode, getWatchmodeSources, getWatchmodeTitleDetails } from '../services/watchmodeService';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface MediaModalProps {
   item: MediaItem | null;
@@ -45,6 +46,7 @@ export const MediaModal: React.FC<MediaModalProps> = ({
   const [newReviewText, setNewReviewText] = useState('');
   const [newRating, setNewRating] = useState(10);
   const [localReviews, setLocalReviews] = useState<Review[]>([]);
+  const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
 
   // Watchmode Sources State
   const [watchmodeSources, setWatchmodeSources] = useState<WatchmodeSource[]>([]);
@@ -372,15 +374,14 @@ export const MediaModal: React.FC<MediaModalProps> = ({
                         </div>
                       </div>
 
-                      <a
-                        href={s.web_url || '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-1.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => onPlay(item)}
+                        className="w-full py-1.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Stream on {s.name}
-                      </a>
+                        <Play className="w-3.5 h-3.5 fill-slate-950" />
+                        <span>Watch In Website ({s.name})</span>
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -393,7 +394,7 @@ export const MediaModal: React.FC<MediaModalProps> = ({
 
               <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-start gap-2 text-[11px] text-slate-400">
                 <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                <span>Deep links provide navigation to verified streaming platforms via the Watchmode API.</span>
+                <span>All movie streams play directly inside Lionel Stream Cinema without external redirects.</span>
               </div>
             </div>
           )}

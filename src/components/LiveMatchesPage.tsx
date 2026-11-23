@@ -223,7 +223,7 @@ export const LiveMatchesPage: React.FC<LiveMatchesPageProps> = ({ onBack, initia
   useEffect(() => {
     const interval = setInterval(() => {
       loadMatches(false);
-    }, 60000);
+    }, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, [loadMatches]);
 

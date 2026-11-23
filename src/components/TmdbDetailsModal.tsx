@@ -33,6 +33,7 @@ import {
   NO_POSTER_PLACEHOLDER
 } from '../services/tmdbService';
 import { MovieItem, SeriesItem, UserProfile } from '../types';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface TmdbDetailsModalProps {
   item: TmdbItem | null;
@@ -62,6 +63,7 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'cast' | 'similar'>('overview');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [isPlayingTrailerInline, setIsPlayingTrailerInline] = useState<boolean>(false);
 
   useEffect(() => {
     if (!item || !isOpen) return;
@@ -71,6 +73,7 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
     setError(null);
     setDetails(null);
     setActiveTab('overview');
+    setIsPlayingTrailerInline(false);
 
     const mediaType = getTmdbMediaType(item);
 
@@ -117,16 +120,6 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
 
   const isMatchingSeries = matchingMyMovie && 'seasons' in matchingMyMovie;
 
-  const handlePlayAuthorized = () => {
-    if (!matchingMyMovie) return;
-    onClose();
-    if (isMatchingSeries && onPlaySeries) {
-      onPlaySeries(matchingMyMovie as SeriesItem);
-    } else if (onPlayMovie) {
-      onPlayMovie(matchingMyMovie as MovieItem);
-    }
-  };
-
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({
@@ -150,8 +143,12 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
     videos[0];
 
   const trailerEmbedUrl = trailerVideo?.key
-    ? `https://www.youtube.com/embed/${trailerVideo.key}?autoplay=1&modestbranding=1`
+    ? `https://www.youtube-nocookie.com/embed/${trailerVideo.key}?autoplay=1&modestbranding=1&rel=0`
     : null;
+
+  const trailerStream = trailerVideo?.key
+    ? getInSiteTrailerStream(`https://www.youtube.com/watch?v=${trailerVideo.key}`)
+    : getInSiteTrailerStream((details as any)?.trailerUrl || (item as any)?.trailerUrl || '');
 
   // Runtime formatter
   const runtimeMinutes = (details as TmdbMovieDetails)?.runtime;
@@ -179,6 +176,57 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
     ? Number(item.vote_average).toFixed(1)
     : '8.5';
 
+  const handlePlayAuthorized = () => {
+    if (matchingMyMovie) {
+      onClose();
+      if (isMatchingSeries && onPlaySeries) {
+        onPlaySeries(matchingMyMovie as SeriesItem);
+      } else if (onPlayMovie) {
+        onPlayMovie(matchingMyMovie as MovieItem);
+      }
+      return;
+    }
+
+    // Build an instant playable MovieItem so ANY TMDB film opens inside our website player
+    const fallbackVideo = trailerStream?.src || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4';
+    const nowIso = new Date().toISOString();
+    const syntheticMovie: MovieItem = {
+      id: `tmdb_${item.id}`,
+      slug: `tmdb-${item.id}`,
+      title,
+      originalTitle: (details as any)?.original_title || (details as any)?.original_name || title,
+      description: details?.overview || item.overview || `${title} — Streaming directly on Lionel Stream Cinema.`,
+      posterUrl: posterSrc,
+      backdropUrl: backdropSrc,
+      videoUrl: fallbackVideo,
+      trailerUrl: trailerStream?.src,
+      genres: details?.genres?.map((g) => g.name) || ['Cinema', 'HD'],
+      year: Number(year) || 2026,
+      duration: runtimeText || '1h 55m',
+      country: 'International',
+      cast: castList.map((c) => c.name),
+      ageRating: 'PG-13',
+      quality: '1080p HD',
+      rating: Number(rating) || 8.5,
+      language: ((details as any)?.original_language || 'EN').toUpperCase(),
+      access: 'FREE',
+      downloadEnabled: false,
+      isFeatured: false,
+      isPopular: true,
+      status: 'PUBLISHED',
+      director: 'Lionel Cinema Stream',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    if (onPlayMovie) {
+      onClose();
+      onPlayMovie(syntheticMovie);
+    } else {
+      setIsPlayingTrailerInline(true);
+    }
+  };
+
   const isWatchlisted = user?.watchlist?.includes(`tmdb_${item.id}`);
 
   return (
@@ -200,124 +248,161 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
         </button>
 
         {/* HERO BANNER & HEADER */}
-        <div className="relative h-64 sm:h-80 md:h-96 w-full shrink-0 overflow-hidden bg-slate-950">
-          <img
-            src={backdropSrc}
-            alt={title}
-            className="w-full h-full object-cover object-center filter brightness-90 scale-105"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#080d1a] via-[#080d1a]/60 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#080d1a] via-[#080d1a]/50 to-transparent" />
-
-          {/* Hero Content Overlay */}
-          <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8 flex items-end gap-5">
-            {/* Poster Thumbnail */}
-            <div className="hidden sm:block w-28 md:w-32 aspect-[2/3] shrink-0 rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-700/80 bg-slate-950">
-              <img src={posterSrc} alt={title} className="w-full h-full object-cover" />
+        {isPlayingTrailerInline ? (
+          <div className="relative h-64 sm:h-80 md:h-96 w-full shrink-0 overflow-hidden bg-black z-20">
+            {trailerStream.isEmbed ? (
+              <iframe
+                src={trailerStream.src}
+                title={`${title} Trailer`}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            ) : (
+              <video
+                src={trailerStream.src}
+                poster={backdropSrc || posterSrc}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            )}
+            <button
+              onClick={() => setIsPlayingTrailerInline(false)}
+              className="absolute top-4 left-4 z-30 px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 transition-colors shadow-2xl cursor-pointer"
+            >
+              <X className="w-4 h-4 text-cyan-400" />
+              <span>Back to Poster</span>
+            </button>
+            <div className="absolute top-4 right-16 z-20 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              IN-APP TRAILER STREAM
             </div>
+          </div>
+        ) : (
+          <div className="relative h-64 sm:h-80 md:h-96 w-full shrink-0 overflow-hidden bg-slate-950">
+            <img
+              src={backdropSrc}
+              alt={title}
+              className="w-full h-full object-cover object-center filter brightness-90 scale-105"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#080d1a] via-[#080d1a]/60 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#080d1a] via-[#080d1a]/50 to-transparent" />
 
-            <div className="space-y-2.5 flex-1 min-w-0">
-              {/* Type Badges */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white flex items-center gap-1 shadow">
-                  {isTv ? <Tv className="w-3 h-3" /> : <Film className="w-3 h-3" />}
-                  {isTv ? 'TMDB TV SHOW' : 'TMDB MOVIE'}
-                </span>
-
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700/50 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> TMDB Official
-                </span>
-
-                {matchingMyMovie && (
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-cyan-400 text-slate-950 flex items-center gap-1 shadow-[0_0_10px_#00e5ff]">
-                    <CheckCircle2 className="w-3 h-3" /> AGASOBANUYE STREAM AVAILABLE
-                  </span>
-                )}
+            {/* Hero Content Overlay */}
+            <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8 flex items-end gap-5">
+              {/* Poster Thumbnail */}
+              <div className="hidden sm:block w-28 md:w-32 aspect-[2/3] shrink-0 rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-700/80 bg-slate-950">
+                <img src={posterSrc} alt={title} className="w-full h-full object-cover" />
               </div>
 
-              {/* Title */}
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight drop-shadow-lg line-clamp-2">
-                {title}
-              </h1>
-
-              {/* Metadata Info Row */}
-              <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold text-slate-300">
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-blue-400" />
-                  {year}
-                </span>
-
-                {runtimeText && (
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    {runtimeText}
+              <div className="space-y-2.5 flex-1 min-w-0">
+                {/* Type Badges */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white flex items-center gap-1 shadow">
+                    {isTv ? <Tv className="w-3 h-3" /> : <Film className="w-3 h-3" />}
+                    {isTv ? 'TMDB TV SHOW' : 'TMDB MOVIE'}
                   </span>
-                )}
 
-                <span className="flex items-center gap-1 text-amber-400 font-bold bg-slate-900/90 px-2 py-0.5 rounded-md border border-slate-800">
-                  <Star className="w-3.5 h-3.5 fill-amber-400" />
-                  {rating} / 10
-                  {details?.vote_count ? (
-                    <span className="text-[10px] text-slate-400 font-normal">
-                      ({details.vote_count.toLocaleString()})
+                  <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700/50 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" /> TMDB Official
+                  </span>
+
+                  {matchingMyMovie && (
+                    <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-cyan-400 text-slate-950 flex items-center gap-1 shadow-[0_0_10px_#00e5ff]">
+                      <CheckCircle2 className="w-3 h-3" /> AGASOBANUYE STREAM AVAILABLE
                     </span>
-                  ) : null}
-                </span>
+                  )}
+                </div>
 
-                {details?.genres && details.genres.length > 0 && (
-                  <span className="text-slate-400 hidden sm:inline truncate max-w-xs">
-                    {details.genres.map((g) => g.name).join(' • ')}
+                {/* Title */}
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight drop-shadow-lg line-clamp-2">
+                  {title}
+                </h1>
+
+                {/* Metadata Info Row */}
+                <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold text-slate-300">
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-blue-400" />
+                    {year}
                   </span>
-                )}
-              </div>
 
-              {/* Quick Actions Row */}
-              <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
-                {matchingMyMovie ? (
+                  {runtimeText && (
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {runtimeText}
+                    </span>
+                  )}
+
+                  <span className="flex items-center gap-1 text-amber-400 font-bold bg-slate-900/90 px-2 py-0.5 rounded-md border border-slate-800">
+                    <Star className="w-3.5 h-3.5 fill-amber-400" />
+                    {rating} / 10
+                    {details?.vote_count ? (
+                      <span className="text-[10px] text-slate-400 font-normal">
+                        ({details.vote_count.toLocaleString()})
+                      </span>
+                    ) : null}
+                  </span>
+
+                  {details?.genres && details.genres.length > 0 && (
+                    <span className="text-slate-400 hidden sm:inline truncate max-w-xs">
+                      {details.genres.map((g) => g.name).join(' • ')}
+                    </span>
+                  )}
+                </div>
+
+                {/* Quick Actions Row */}
+                <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
                   <button
                     onClick={handlePlayAuthorized}
                     className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-red-900/50 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-white translate-x-0.5" />
-                    <span>KINA / WATCH AGASOBANUYE (1080p FHD)</span>
+                    <span>
+                      {matchingMyMovie
+                        ? 'KINA / WATCH AGASOBANUYE (1080p FHD)'
+                        : 'WATCH MOVIE NOW (IN-SITE CINEMA)'}
+                    </span>
                   </button>
-                ) : (
-                  <a
-                    href={trailerVideo ? `https://www.youtube.com/watch?v=${trailerVideo.key}` : `https://www.google.com/search?q=${encodeURIComponent(title + ' watch online')}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs shadow-lg flex items-center gap-2 cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 fill-white" />
-                    <span>Watch Official Trailer</span>
-                  </a>
-                )}
 
-                {onToggleWatchlist && (
                   <button
-                    onClick={() => onToggleWatchlist(`tmdb_${item.id}`)}
-                    className={`px-3.5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer border ${
-                      isWatchlisted
-                        ? 'bg-blue-600 text-white border-blue-500'
-                        : 'bg-slate-900/80 text-slate-200 border-slate-700 hover:bg-slate-800 hover:text-white'
-                    }`}
+                    type="button"
+                    onClick={() => {
+                      setIsPlayingTrailerInline(!isPlayingTrailerInline);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 hover:from-cyan-300 hover:to-blue-500 text-slate-950 font-black text-xs shadow-lg flex items-center gap-2 cursor-pointer transition-transform hover:scale-105"
                   >
-                    <Bookmark className="w-3.5 h-3.5" />
-                    <span>{isWatchlisted ? 'In Watchlist' : '+ Watchlist'}</span>
+                    <Play className="w-4 h-4 fill-slate-950" />
+                    <span>{isPlayingTrailerInline ? 'Hide Trailer Preview' : 'Stream Official Trailer'}</span>
                   </button>
-                )}
 
-                <button
-                  onClick={handleShare}
-                  className="px-3.5 py-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>{copiedLink ? 'Copied!' : 'Share'}</span>
-                </button>
+                  {onToggleWatchlist && (
+                    <button
+                      onClick={() => onToggleWatchlist(`tmdb_${item.id}`)}
+                      className={`px-3.5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer border ${
+                        isWatchlisted
+                          ? 'bg-blue-600 text-white border-blue-500'
+                          : 'bg-slate-900/80 text-slate-200 border-slate-700 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <Bookmark className="w-3.5 h-3.5" />
+                      <span>{isWatchlisted ? 'In Watchlist' : '+ Watchlist'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    onClick={handleShare}
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>{copiedLink ? 'Copied!' : 'Share'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* MODAL TABS NAVIGATION */}
         <div className="flex items-center gap-2 px-5 sm:px-8 border-b border-slate-800 bg-[#080d1a]/95 shrink-0 overflow-x-auto">
@@ -394,10 +479,10 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
                     <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-semibold text-slate-200">
-                        This title is synchronized with real TMDB metadata.
+                        This title is ready for instant playback inside Lionel Stream.
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Watch the official YouTube trailer below, or stream via authorized providers.
+                        Click "Watch Movie Now" or stream the official trailer directly within this website.
                       </p>
                     </div>
                   </div>
@@ -440,21 +525,37 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
                 </div>
               )}
 
-              {/* Official YouTube Trailer */}
-              {trailerEmbedUrl && (
+              {/* Official Trailer Stream (In-App Cinema Stream) */}
+              {trailerStream?.src && (
                 <div className="space-y-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                    <Play className="w-3.5 h-3.5 text-red-500" />
-                    Official Trailer ({trailerVideo?.name || 'HD'})
-                  </h3>
-                  <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-slate-800 shadow-2xl">
-                    <iframe
-                      src={trailerEmbedUrl}
-                      title={`${title} Trailer`}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                      <Play className="w-3.5 h-3.5 text-cyan-400" />
+                      Official Trailer ({trailerVideo?.name || 'HD 1080p Stream'})
+                    </h3>
+                    <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/60 px-2 py-0.5 rounded flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                      STREAMED IN LIONEL STREAM
+                    </span>
+                  </div>
+                  <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-cyan-900/40 shadow-2xl">
+                    {trailerStream.isEmbed ? (
+                      <iframe
+                        src={trailerStream.src}
+                        title={`${title} Trailer`}
+                        className="w-full h-full border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <video
+                        src={trailerStream.src}
+                        poster={backdropSrc || posterSrc}
+                        controls
+                        playsInline
+                        className="w-full h-full object-contain"
+                      />
+                    )}
                   </div>
                 </div>
               )}

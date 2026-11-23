@@ -28,12 +28,17 @@ import {
   Trash2,
   Loader2,
   Database,
-  Trophy
+  Trophy,
+  AlertCircle
 } from 'lucide-react';
 import { MovieItem, SeriesItem, TVChannelItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { CommunityChatModal } from './CommunityChatModal';
-import { RWANDAN_RADIO_STATIONS } from './FMRadioPage';
+import {
+  RadioBrowserStation,
+  fetchDefaultRadioStations,
+  searchRadioStationsByName
+} from '../services/radioBrowserService';
 import { searchApiStoreMovies } from '../services/apiStoreSearchService';
 import { fetchLiveFootballMatches, FootballMatchItem } from '../services/footballService';
 
@@ -224,6 +229,13 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
   // RapidAPI Live Football Matches State
   const [apiMatches, setApiMatches] = useState<FootballMatchItem[]>([]);
 
+  // Live Radio Browser API Stations State
+  const [liveRadioStations, setLiveRadioStations] = useState<RadioBrowserStation[]>([]);
+  const [radioStreamError, setRadioStreamError] = useState<string | null>(null);
+  const [isRadioPlaying, setIsRadioPlaying] = useState<boolean>(false);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+  const radioAudioRef = React.useRef<HTMLAudioElement | null>(null);
+
   useEffect(() => {
     let isMounted = true;
     fetchLiveFootballMatches()
@@ -238,6 +250,30 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const q = searchQuery.trim();
+    const shouldSearchRadio = activeCategory === 'FM Radio' && q.length >= 2;
+    const timer = setTimeout(() => {
+      const request = shouldSearchRadio
+        ? searchRadioStationsByName(q, controller.signal)
+        : fetchDefaultRadioStations(controller.signal);
+
+      request
+        .then((stations) => {
+          if (!controller.signal.aborted) {
+            setLiveRadioStations(stations);
+          }
+        })
+        .catch(() => {});
+    }, shouldSearchRadio ? 300 : 0);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeCategory, searchQuery]);
 
   // API Store Search State (Searches real TMDB API store, Firestore, and backend database)
   const [apiStoreMovies, setApiStoreMovies] = useState<MovieItem[]>([]);
@@ -335,17 +371,17 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
         rawItem: s
       }));
 
-    // 4. Radio FM
-    const radioList: UnifiedStreamItem[] = RWANDAN_RADIO_STATIONS.map((r) => ({
-      id: r.id,
+    // 4. Radio FM (Live from Radio Browser API)
+    const radioList: UnifiedStreamItem[] = liveRadioStations.map((r) => ({
+      id: r.stationuuid,
       type: 'radio',
-      title: `${r.name} (${r.frequency})`,
-      subtitle: `Live Radio broadcast • ${r.genre}`,
-      posterUrl: r.logo,
-      videoUrl: r.streamUrl,
-      director: r.frequency,
-      genres: [r.genre],
-      rating: 9.9,
+      title: r.name,
+      subtitle: [r.country, r.tags].filter(Boolean).join(' • ') || 'Live Internet Radio',
+      posterUrl: r.favicon || '',
+      videoUrl: r.url_resolved,
+      director: r.country || 'Live Radio',
+      genres: r.tags ? r.tags.split(',').map((t) => t.trim()).filter(Boolean) : ['Radio'],
+      rating: 9.8,
       rawItem: r
     }));
 
@@ -435,10 +471,14 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
 
       return (b.rating || 0) - (a.rating || 0);
     });
-  }, [channels, movies, series, searchQuery, activeCategory, apiMatches]);
+  }, [channels, movies, series, searchQuery, activeCategory, apiMatches, liveRadioStations]);
 
   const handleSelectItem = (item: typeof filteredList[0]) => {
     setSelectedItem(item);
+    setRadioStreamError(null);
+    if (item.type === 'radio') {
+      setIsRadioPlaying(true);
+    }
     if (searchQuery.trim().length >= 2) {
       saveRecentSearch(searchQuery);
     }
@@ -461,16 +501,94 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
             ========================================== */}
         <div className="lg:col-span-8 flex flex-col gap-4">
           
-          {/* Main Video Viewport Card */}
+          {/* Main Video / Radio Viewport Card */}
           <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-black aspect-video border border-slate-800 shadow-2xl group flex flex-col justify-end">
-            <VideoPlayer
-              key={selectedItem.id + selectedItem.videoUrl}
-              streamUrl={selectedItem.videoUrl}
-              title={selectedItem.title}
-              subtitle={selectedItem.subtitle}
-              poster={selectedItem.posterUrl}
-              autoPlay={true}
-            />
+            {selectedItem.type === 'radio' ? (
+              <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#06101e] via-[#040a14] to-[#02050c] gap-4">
+                <audio
+                  ref={radioAudioRef}
+                  key={selectedItem.id + selectedItem.videoUrl}
+                  src={selectedItem.videoUrl}
+                  autoPlay
+                  controls
+                  onPlay={() => {
+                    setIsRadioPlaying(true);
+                    setRadioStreamError(null);
+                  }}
+                  onPause={() => setIsRadioPlaying(false)}
+                  onError={() => {
+                    setIsRadioPlaying(false);
+                    setRadioStreamError('Stream offline, try another station');
+                  }}
+                  className="hidden"
+                />
+
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-950 border-2 border-cyan-500/50 p-3 flex items-center justify-center shadow-2xl overflow-hidden">
+                  {selectedItem.posterUrl && !failedThumbIds[selectedItem.id] ? (
+                    <img
+                      src={selectedItem.posterUrl}
+                      alt={selectedItem.title}
+                      onError={() => setFailedThumbIds((prev) => ({ ...prev, [selectedItem.id]: true }))}
+                      className="w-full h-full object-contain rounded-xl"
+                    />
+                  ) : (
+                    <Radio className="w-12 h-12 text-cyan-400" />
+                  )}
+                </div>
+
+                <div className="space-y-1 max-w-md">
+                  <h3 className="text-lg sm:text-xl font-black text-white truncate">{selectedItem.title}</h3>
+                  <p className="text-xs text-cyan-400 font-semibold truncate">{selectedItem.subtitle}</p>
+                </div>
+
+                {radioStreamError ? (
+                  <div
+                    role="alert"
+                    className="px-4 py-2 rounded-xl bg-red-950/70 border border-red-500/50 text-red-200 text-xs font-bold flex items-center gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                    <span>{radioStreamError}</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const audio = radioAudioRef.current;
+                      if (!audio) return;
+                      if (isRadioPlaying) {
+                        audio.pause();
+                      } else {
+                        setRadioStreamError(null);
+                        audio.play().catch(() => {
+                          setIsRadioPlaying(false);
+                          setRadioStreamError('Stream offline, try another station');
+                        });
+                      }
+                    }}
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-tr from-cyan-400 to-blue-500 text-slate-950 text-xs font-black flex items-center gap-2 shadow-lg shadow-cyan-500/30 hover:scale-105 transition-all cursor-pointer"
+                  >
+                    {isRadioPlaying ? (
+                      <>
+                        <Pause className="w-4 h-4 fill-current" /> Pause Stream
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-4 h-4 fill-current" /> Play Live Stream
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <VideoPlayer
+                key={selectedItem.id + selectedItem.videoUrl}
+                streamUrl={selectedItem.videoUrl}
+                title={selectedItem.title}
+                subtitle={selectedItem.subtitle}
+                poster={selectedItem.posterUrl}
+                autoPlay={true}
+              />
+            )}
 
             {/* Red Custom Stream Bar on Bottom Border */}
             <div className="w-full h-1 bg-slate-900 absolute bottom-0 left-0 right-0 z-20">
@@ -731,11 +849,16 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
                   >
                     {/* Rounded Square Logo / Poster */}
                     <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
-                      <img
-                        src={item.posterUrl}
-                        alt={item.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
+                      {item.posterUrl && !failedThumbIds[item.id] ? (
+                        <img
+                          src={item.posterUrl}
+                          alt={item.title}
+                          onError={() => setFailedThumbIds((prev) => ({ ...prev, [item.id]: true }))}
+                          className={`w-full h-full ${item.type === 'radio' ? 'object-contain p-1.5' : 'object-cover'} group-hover:scale-105 transition-transform`}
+                        />
+                      ) : (
+                        <Radio className="w-6 h-6 text-cyan-400" />
+                      )}
                       {isCurrent && (
                         <div className="absolute inset-0 bg-red-600/30 flex items-center justify-center">
                           <Play className="w-4 h-4 fill-white text-white" />

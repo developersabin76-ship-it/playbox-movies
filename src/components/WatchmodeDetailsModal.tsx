@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { WatchmodeTitleDetails, WatchmodeSource, WatchmodeSeason, WatchmodeEpisode } from '../types';
 import { getWatchmodeSources, getWatchmodeSeasons } from '../services/watchmodeService';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface WatchmodeDetailsModalProps {
   title: WatchmodeTitleDetails | null;
@@ -44,9 +45,11 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
   const [sourceFilter, setSourceFilter] = useState<'all' | 'sub' | 'free' | 'purchase'>('all');
   const [isSavedInWatchlist, setIsSavedInWatchlist] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [isWatchingInSite, setIsWatchingInSite] = useState<boolean>(false);
 
   useEffect(() => {
     if (!title || !isOpen) return;
+    setIsWatchingInSite(false);
 
     // Initialize sources from title prop or fetch if missing
     if (title.sources && title.sources.length > 0) {
@@ -138,15 +141,8 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
   // Selected season
   const currentSeason = seasons.find((s) => s.season_number === selectedSeasonNumber) || seasons[0];
 
-  // Helper to extract YouTube video ID
-  const getYouTubeEmbedUrl = (url?: string) => {
-    if (!url) return null;
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-    const match = url.match(regExp);
-    return match && match[2].length === 11 ? `https://www.youtube.com/embed/${match[2]}?autoplay=1` : null;
-  };
-
-  const trailerEmbedUrl = getYouTubeEmbedUrl(title.trailer);
+  // In-site streamable trailer
+  const trailerStream = getInSiteTrailerStream(title.trailer);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
@@ -163,86 +159,137 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
           <X className="w-5 h-5" />
         </button>
 
-        {/* HERO HEADER */}
-        <div className="relative h-64 sm:h-80 w-full shrink-0 overflow-hidden bg-slate-950">
-          <img
-            src={title.backdrop || title.poster || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80'}
-            alt={title.title}
-            className="w-full h-full object-cover object-center opacity-45 scale-105 filter blur-[1px]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-900 via-slate-900/40 to-transparent" />
-
-          {/* Hero Content */}
-          <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8 flex items-end gap-5">
-            {/* Poster Thumbnail */}
-            <div className="hidden sm:block w-28 h-40 shrink-0 rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-700/60 bg-slate-950">
-              <img
-                src={title.poster || 'https://images.unsplash.com/photo-1594909122845-11baa439b7bf?auto=format&fit=crop&w=400&q=80'}
-                alt={title.title}
-                className="w-full h-full object-cover"
+        {/* HERO HEADER OR IN-SITE MOVIE CINEMA */}
+        {isWatchingInSite ? (
+          <div className="relative h-64 sm:h-80 md:h-96 w-full shrink-0 overflow-hidden bg-black z-20">
+            {trailerStream.isEmbed ? (
+              <iframe
+                src={trailerStream.src}
+                title={`${title.title} In-Site Stream`}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
               />
+            ) : (
+              <video
+                src={trailerStream.src}
+                poster={title.backdrop || title.poster}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => setIsWatchingInSite(false)}
+              className="absolute top-4 left-4 z-30 px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-2xl cursor-pointer"
+            >
+              <X className="w-4 h-4 text-cyan-400" />
+              <span>Back to Details</span>
+            </button>
+            <div className="absolute top-4 right-16 z-20 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              WATCHING IN LIONEL STREAM
             </div>
+          </div>
+        ) : (
+          <div className="relative h-64 sm:h-80 w-full shrink-0 overflow-hidden bg-slate-950">
+            <img
+              src={title.backdrop || title.poster || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80'}
+              alt={title.title}
+              className="w-full h-full object-cover object-center opacity-45 scale-105 filter blur-[1px]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-slate-900 via-slate-900/40 to-transparent" />
 
-            <div className="space-y-2.5 flex-1 min-w-0">
-              {/* Type & Badge */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 flex items-center gap-1">
-                  {isSeries ? <Tv className="w-3 h-3" /> : <Film className="w-3 h-3" />}
-                  {isSeries ? 'TV Series' : 'Movie'}
-                </span>
-
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Watchmode Verified
-                </span>
-
-                {title.us_rating && (
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                    {title.us_rating}
-                  </span>
-                )}
+            {/* Hero Content */}
+            <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8 flex items-end gap-5">
+              {/* Poster Thumbnail */}
+              <div className="hidden sm:block w-28 h-40 shrink-0 rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-700/60 bg-slate-950">
+                <img
+                  src={title.poster || 'https://images.unsplash.com/photo-1594909122845-11baa439b7bf?auto=format&fit=crop&w=400&q=80'}
+                  alt={title.title}
+                  className="w-full h-full object-cover"
+                />
               </div>
 
-              {/* Title */}
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight line-clamp-2">
-                {title.title}
-              </h2>
-
-              {/* Meta Info Row */}
-              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-300">
-                {title.year && (
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-                    {title.year} {title.end_year ? `- ${title.end_year}` : ''}
+              <div className="space-y-2.5 flex-1 min-w-0">
+                {/* Type & Badge */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 flex items-center gap-1">
+                    {isSeries ? <Tv className="w-3 h-3" /> : <Film className="w-3 h-3" />}
+                    {isSeries ? 'TV Series' : 'Movie'}
                   </span>
-                )}
 
-                {title.runtime_minutes ? (
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    {Math.floor(title.runtime_minutes / 60)}h {title.runtime_minutes % 60}m
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" /> Watchmode Verified
                   </span>
-                ) : null}
 
-                {title.user_rating ? (
-                  <span className="flex items-center gap-1 text-amber-400 font-bold">
-                    <Star className="w-3.5 h-3.5 fill-amber-400" />
-                    {title.user_rating.toFixed(1)} / 10
-                  </span>
-                ) : null}
+                  {title.us_rating && (
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                      {title.us_rating}
+                    </span>
+                  )}
+                </div>
 
-                {title.genre_names && title.genre_names.length > 0 && (
-                  <span className="text-slate-400 truncate">
-                    {title.genre_names.slice(0, 3).join(' • ')}
-                  </span>
-                )}
-              </div>
+                {/* Title */}
+                <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight line-clamp-2">
+                  {title.title}
+                </h2>
 
-              {/* Quick Actions Row */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {/* Meta Info Row */}
+                <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-300">
+                  {title.year && (
+                    <span className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+                      {title.year} {title.end_year ? `- ${title.end_year}` : ''}
+                    </span>
+                  )}
+
+                  {title.runtime_minutes ? (
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {Math.floor(title.runtime_minutes / 60)}h {title.runtime_minutes % 60}m
+                    </span>
+                  ) : null}
+
+                  {title.user_rating ? (
+                    <span className="flex items-center gap-1 text-amber-400 font-bold">
+                      <Star className="w-3.5 h-3.5 fill-amber-400" />
+                      {title.user_rating.toFixed(1)} / 10
+                    </span>
+                  ) : null}
+
+                  {title.genre_names && title.genre_names.length > 0 && (
+                    <span className="text-slate-400 truncate">
+                      {title.genre_names.slice(0, 3).join(' • ')}
+                    </span>
+                  )}
+                </div>
+
+                {/* Quick Actions Row */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsWatchingInSite(true)}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-red-900/40 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-white" /> Watch Movie Now (In-Site)
+                  </button>
+
+                  {title.trailer && (
+                    <button
+                      onClick={() => setActiveTab('trailer')}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-500/20 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-slate-950" /> Stream Trailer
+                    </button>
+                  )}
+
                 <button
                   onClick={toggleWatchlist}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                     isSavedInWatchlist
                       ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                       : 'bg-slate-800/90 text-slate-200 hover:bg-slate-700 hover:text-white border border-slate-700'
@@ -254,7 +301,7 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
 
                 <button
                   onClick={handleShare}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   {copiedLink ? 'Link Copied!' : 'Share'}
@@ -263,7 +310,7 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
                 {isAdmin && onImportToLibrary && (
                   <button
                     onClick={() => onImportToLibrary(title)}
-                    className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-500/20"
+                    className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-500/20 cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" /> Import to Library
                   </button>
@@ -272,6 +319,7 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* MODAL TABS NAVIGATION */}
         <div className="flex items-center gap-1 sm:gap-2 px-5 sm:px-8 border-b border-slate-800 bg-slate-900/90 shrink-0 overflow-x-auto">
@@ -487,11 +535,10 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
                             </span>
                           </div>
 
-                          <a
-                            href={src.web_url || '#'}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`w-full py-2 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all ${
+                          <button
+                            type="button"
+                            onClick={() => setIsWatchingInSite(true)}
+                            className={`w-full py-2 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                               isSub
                                 ? 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-md shadow-cyan-500/10'
                                 : isFree
@@ -499,9 +546,9 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
                                 : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
                             }`}
                           >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            {isSub ? `Stream on ${src.name}` : isFree ? `Watch Free on ${src.name}` : `View on ${src.name}`}
-                          </a>
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>Stream In-Site ({src.name})</span>
+                          </button>
                         </div>
                       );
                     })}
@@ -512,7 +559,7 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
                 <div className="p-3.5 rounded-2xl bg-slate-950/40 border border-slate-800/80 flex items-start gap-2.5 text-xs text-slate-400">
                   <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    Streaming availability, seasons, and deep links are securely retrieved via the official Watchmode API. Lionel Stream provides deep link navigation to authorized providers and does not re-stream or host protected media from third-party subscription networks.
+                    Metadata and streaming catalogs are retrieved via Watchmode API. Playback stays directly inside Lionel Stream Cinema without opening external websites.
                   </p>
                 </div>
               </div>
@@ -596,35 +643,43 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
           {/* TAB 3: OFFICIAL TRAILER */}
           {activeTab === 'trailer' && (
             <div className="space-y-4">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Play className="w-5 h-5 text-cyan-400" />
-                Official Trailer Preview
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <Play className="w-5 h-5 text-cyan-400" />
+                  Official Trailer Preview
+                </h3>
+                <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/60 px-2.5 py-1 rounded flex items-center gap-1.5 shadow">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  STREAMED IN LIONEL STREAM
+                </span>
+              </div>
 
-              {trailerEmbedUrl ? (
-                <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-slate-800 shadow-2xl">
-                  <iframe
-                    src={trailerEmbedUrl}
-                    title={`${title.title} Trailer`}
-                    className="w-full h-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
-              ) : title.trailer ? (
-                <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-3">
-                  <p className="text-sm text-slate-300">Watch the official trailer on YouTube:</p>
-                  <a
-                    href={title.trailer}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors"
-                  >
-                    <Play className="w-4 h-4 fill-white" /> Open Trailer in New Window
-                  </a>
+              {trailerStream?.src ? (
+                <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-cyan-900/40 shadow-2xl">
+                  {trailerStream.isEmbed ? (
+                    <iframe
+                      src={trailerStream.src}
+                      title={`${title.title} Trailer`}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video
+                      src={trailerStream.src}
+                      poster={title.backdrop || title.poster}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-contain"
+                    />
+                  )}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400">No trailer URL available for this title.</p>
+                <div className="p-8 text-center rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                  <p className="text-xs font-bold text-slate-300">No trailer URL available for this title.</p>
+                  <p className="text-[11px] text-slate-500">Check back later or stream via authorized providers.</p>
+                </div>
               )}
             </div>
           )}

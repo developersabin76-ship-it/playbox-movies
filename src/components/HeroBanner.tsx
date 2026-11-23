@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Plus, Check, Info, Volume2, VolumeX, Sparkles, Star, Film, Flame } from 'lucide-react';
 import { MediaItem } from '../types';
+import { InSiteTrailerModal } from './InSiteTrailerModal';
 
 interface HeroBannerProps {
   items: MediaItem[];
@@ -20,6 +21,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(true);
   const [isPlayingVideo, setIsPlayingVideo] = useState(true);
+  const [isTrailerModalOpen, setIsTrailerModalOpen] = useState(false);
 
   const safeItems = items || [];
   const featured = safeItems.filter((i) => i?.isFeatured);
@@ -132,15 +134,24 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             {/* Play Button */}
             <button
               onClick={() => onPlay(currentItem)}
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-sm flex items-center gap-2 shadow-xl shadow-cyan-500/30 hover:scale-105 transition-all"
+              className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-sm flex items-center gap-2 shadow-xl shadow-cyan-500/30 hover:scale-105 transition-all cursor-pointer"
             >
               <Play className="w-5 h-5 fill-slate-950" /> Watch Now
+            </button>
+
+            {/* Stream Trailer Button */}
+            <button
+              type="button"
+              onClick={() => setIsTrailerModalOpen(true)}
+              className="px-4 py-3 rounded-xl bg-slate-900/90 border border-cyan-500/50 hover:bg-slate-800 text-cyan-300 hover:text-white text-sm font-bold flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-950/40"
+            >
+              <Film className="w-4 h-4 text-cyan-400" /> Stream Trailer
             </button>
 
             {/* Watchlist Toggle */}
             <button
               onClick={() => onToggleWatchlist(currentItem.id)}
-              className={`px-4 py-3 rounded-xl border text-sm font-semibold flex items-center gap-2 transition-all ${
+              className={`px-4 py-3 rounded-xl border text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                 isInWatchlist
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
                   : 'bg-slate-900/80 text-white border-slate-700 hover:border-cyan-500/50'
@@ -160,7 +171,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             {/* More Details Modal Button */}
             <button
               onClick={() => onOpenDetails(currentItem)}
-              className="px-4 py-3 rounded-xl bg-slate-900/80 border border-slate-700/80 hover:bg-slate-800 text-slate-200 text-sm font-semibold flex items-center gap-2 transition-all"
+              className="px-4 py-3 rounded-xl bg-slate-900/80 border border-slate-700/80 hover:bg-slate-800 text-slate-200 text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer"
             >
               <Info className="w-4 h-4 text-cyan-400" /> More Info
             </button>
@@ -169,7 +180,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             {currentItem.trailerUrl && (
               <button
                 onClick={() => setIsMuted(!isMuted)}
-                className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white transition-all ml-auto md:ml-0"
+                className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white transition-all ml-auto md:ml-0 cursor-pointer"
                 title={isMuted ? 'Unmute Trailer' : 'Mute Trailer'}
               >
                 {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
@@ -184,13 +195,28 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             <button
               key={item.id}
               onClick={() => setCurrentIndex(idx)}
-              className={`h-2 rounded-full transition-all ${
+              className={`h-2 rounded-full transition-all cursor-pointer ${
                 currentIndex === idx ? 'w-8 bg-cyan-400' : 'w-2 bg-slate-700 hover:bg-slate-500'
               }`}
             />
           ))}
         </div>
       </div>
+
+      {/* In-Site Trailer Streaming Modal */}
+      {currentItem && (
+        <InSiteTrailerModal
+          isOpen={isTrailerModalOpen}
+          onClose={() => setIsTrailerModalOpen(false)}
+          title={currentItem.title}
+          trailerUrl={currentItem.trailerUrl}
+          posterUrl={currentItem.bannerUrl}
+          onWatchFullMovie={() => {
+            setIsTrailerModalOpen(false);
+            onPlay(currentItem);
+          }}
+        />
+      )}
     </div>
   );
 };

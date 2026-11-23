@@ -12,13 +12,14 @@ const RAPIDAPI_KEY = (envKey && envKey.length > 25 && !envKey.includes('@')) ? e
 const RAPIDAPI_HOST = (envHost && envHost.includes('rapidapi.com')) ? envHost : DEFAULT_HOST;
 const BASE_URL = `https://${RAPIDAPI_HOST}`;
 
-// In-memory cache to prevent exhausting API rate limits
+// In-memory cache & rate-limit cooldown to prevent exhausting API rate limits
 const cache = new Map<string, { timestamp: number; data: any }>();
-const CACHE_TTL_LIVE_MS = 25 * 1000; // 25 seconds for live scores
-const CACHE_TTL_MATCHES_MS = 90 * 1000; // 90 seconds for daily fixtures
+const CACHE_TTL_LIVE_MS = 5 * 60 * 1000; // 5 minutes for live scores
+const CACHE_TTL_MATCHES_MS = 5 * 60 * 1000; // 5 minutes for daily fixtures
 const CACHE_TTL_FOOTBALL_DATA_MS = 5 * 60 * 1000; // 5 minutes for football-data.org (10 req/min limit)
 const CACHE_TTL_LEAGUES_MS = 2 * 60 * 60 * 1000; // 2 hours for league lists
-const CACHE_TTL_STANDINGS_MS = 10 * 60 * 1000; // 10 minutes for standings
+const CACHE_TTL_STANDINGS_MS = 15 * 60 * 1000; // 15 minutes for standings
+let rapidApiCooldownUntil = 0; // Pauses RapidAPI calls for 15 mins after a 429/403 response
 
 const getHeaders = () => ({
   'x-rapidapi-host': RAPIDAPI_HOST,
@@ -137,6 +138,84 @@ export async function handleFootballStatus(_req: Request, res: Response) {
   });
 }
 
+function isRateLimitError(err: any): boolean {
+  const status = err?.response?.status;
+  return status === 429 || status === 403 || status === 401 || String(err?.message || '').includes('429');
+}
+
+async function getFootballDataOrgFallbackMatches(onlyLive = false) {
+  try {
+    const cachedFd = cache.get('football_data_org_all_all');
+    let fdMatches: any[] = cachedFd?.data?.matches || [];
+    if (fdMatches.length === 0) {
+      const apiRes = await axios.get('https://api.football-data.org/v4/matches', {
+        headers: { 'X-Auth-Token': FOOTBALL_DATA_TOKEN, Accept: 'application/json' },
+        timeout: 9000
+      });
+      const rawMatches = Array.isArray(apiRes.data?.matches) ? apiRes.data.matches : [];
+      fdMatches = rawMatches.map((m: any) => {
+        const apiStatus = String(m.status || 'TIMED').toUpperCase();
+        const normalizedStatus: 'LIVE' | 'UPCOMING' | 'FINISHED' =
+          apiStatus === 'IN_PLAY' || apiStatus === 'PAUSED' || apiStatus === 'LIVE'
+            ? 'LIVE'
+            : apiStatus === 'FINISHED'
+              ? 'FINISHED'
+              : 'UPCOMING';
+        const homeScore = m.score?.fullTime?.home ?? m.score?.halfTime?.home;
+        const awayScore = m.score?.fullTime?.away ?? m.score?.halfTime?.away;
+        const kickoffDate = m.utcDate ? new Date(m.utcDate) : null;
+        const formattedTime =
+          kickoffDate && !isNaN(kickoffDate.getTime())
+            ? kickoffDate.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : 'Today';
+        return {
+          id: `fd_${m.id}`,
+          externalId: m.id,
+          leagueId: m.competition?.id,
+          leagueName: m.competition?.name || 'International Competition',
+          leagueCode: m.competition?.code || '',
+          leagueEmblem: m.competition?.emblem || '',
+          utcDate: m.utcDate || '',
+          time: formattedTime,
+          apiStatus,
+          status: normalizedStatus,
+          minute: apiStatus === 'PAUSED' ? 'HT' : apiStatus === 'IN_PLAY' ? 'LIVE' : undefined,
+          home: {
+            id: m.homeTeam?.id,
+            name: m.homeTeam?.shortName || m.homeTeam?.name || 'Home Team',
+            score: typeof homeScore === 'number' ? homeScore : undefined,
+            logo: m.homeTeam?.crest || ''
+          },
+          away: {
+            id: m.awayTeam?.id,
+            name: m.awayTeam?.shortName || m.awayTeam?.name || 'Away Team',
+            score: typeof awayScore === 'number' ? awayScore : undefined,
+            logo: m.awayTeam?.crest || ''
+          },
+          streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+          commentaryLanguage: 'Live Match Center (football-data.org)',
+          serverCount: 3,
+          provider: 'football-data.org'
+        };
+      });
+      if (fdMatches.length > 0) {
+        cache.set('football_data_org_all_all', {
+          timestamp: Date.now(),
+          data: { status: 'success', provider: 'football-data.org', count: fdMatches.length, matches: fdMatches, timestamp: Date.now() }
+        });
+      }
+    }
+
+    if (onlyLive) {
+      const liveOnly = fdMatches.filter((m: any) => m.status === 'LIVE');
+      return liveOnly.length > 0 ? liveOnly : fdMatches;
+    }
+    return fdMatches;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * GET /api/football/live - Current ongoing live matches
  */
@@ -145,6 +224,20 @@ export async function handleFootballLive(_req: Request, res: Response) {
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_LIVE_MS) {
     return res.json(cached.data);
+  }
+
+  if (Date.now() < rapidApiCooldownUntil) {
+    const fdMatches = await getFootballDataOrgFallbackMatches(true);
+    const list = fdMatches.length > 0 ? fdMatches : FALLBACK_MATCHES.filter(m => m.status === 'LIVE');
+    const result = {
+      status: fdMatches.length > 0 ? 'success' : 'fallback',
+      totalLive: list.length,
+      matches: list,
+      isFallback: fdMatches.length === 0,
+      timestamp: Date.now()
+    };
+    cache.set(cacheKey, { timestamp: Date.now(), data: result });
+    return res.json(result);
   }
 
   try {
@@ -167,14 +260,19 @@ export async function handleFootballLive(_req: Request, res: Response) {
     cache.set(cacheKey, { timestamp: Date.now(), data: result });
     return res.json(result);
   } catch (err: any) {
-    console.warn('[RapidAPI Football Live Error]:', err.message);
+    if (isRateLimitError(err)) {
+      rapidApiCooldownUntil = Date.now() + 15 * 60 * 1000;
+    }
+    const fdMatches = await getFootballDataOrgFallbackMatches(true);
+    const list = fdMatches.length > 0 ? fdMatches : FALLBACK_MATCHES.filter(m => m.status === 'LIVE');
     const fallbackResult = {
-      status: 'fallback',
-      totalLive: FALLBACK_MATCHES.filter(m => m.status === 'LIVE').length,
-      matches: FALLBACK_MATCHES.filter(m => m.status === 'LIVE'),
-      isFallback: true,
-      error: err.message
+      status: fdMatches.length > 0 ? 'success' : 'fallback',
+      totalLive: list.length,
+      matches: list,
+      isFallback: fdMatches.length === 0,
+      timestamp: Date.now()
     };
+    cache.set(cacheKey, { timestamp: Date.now(), data: fallbackResult });
     return res.json(fallbackResult);
   }
 }
@@ -198,6 +296,21 @@ export async function handleFootballMatchesByDate(req: Request, res: Response) {
     return res.json(cached.data);
   }
 
+  if (Date.now() < rapidApiCooldownUntil) {
+    const fdMatches = await getFootballDataOrgFallbackMatches(false);
+    const list = fdMatches.length > 0 ? fdMatches : FALLBACK_MATCHES;
+    const result = {
+      status: fdMatches.length > 0 ? 'success' : 'fallback',
+      date: cleanDate,
+      totalMatches: list.length,
+      matches: list,
+      isFallback: fdMatches.length === 0,
+      timestamp: Date.now()
+    };
+    cache.set(cacheKey, { timestamp: Date.now(), data: result });
+    return res.json(result);
+  }
+
   try {
     const apiRes = await axios.get(`${BASE_URL}/football-get-matches-by-date?date=${cleanDate}`, {
       headers: getHeaders(),
@@ -219,15 +332,20 @@ export async function handleFootballMatchesByDate(req: Request, res: Response) {
     cache.set(cacheKey, { timestamp: Date.now(), data: result });
     return res.json(result);
   } catch (err: any) {
-    console.warn(`[RapidAPI Football Date ${cleanDate} Error]:`, err.message);
+    if (isRateLimitError(err)) {
+      rapidApiCooldownUntil = Date.now() + 15 * 60 * 1000;
+    }
+    const fdMatches = await getFootballDataOrgFallbackMatches(false);
+    const list = fdMatches.length > 0 ? fdMatches : FALLBACK_MATCHES;
     const fallbackResult = {
-      status: 'fallback',
+      status: fdMatches.length > 0 ? 'success' : 'fallback',
       date: cleanDate,
-      totalMatches: FALLBACK_MATCHES.length,
-      matches: FALLBACK_MATCHES,
-      isFallback: true,
-      error: err.message
+      totalMatches: list.length,
+      matches: list,
+      isFallback: fdMatches.length === 0,
+      timestamp: Date.now()
     };
+    cache.set(cacheKey, { timestamp: Date.now(), data: fallbackResult });
     return res.json(fallbackResult);
   }
 }
@@ -240,6 +358,24 @@ export async function handleFootballLeagues(_req: Request, res: Response) {
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_LEAGUES_MS) {
     return res.json(cached.data);
+  }
+
+  const fallbackLeagues = {
+    status: 'fallback',
+    totalLeagues: 6,
+    leagues: [
+      { id: 42, name: 'Champions League', ccode: 'INT' },
+      { id: 47, name: 'Premier League', ccode: 'ENG' },
+      { id: 87, name: 'La Liga', ccode: 'ESP' },
+      { id: 55, name: 'Serie A', ccode: 'ITA' },
+      { id: 54, name: 'Bundesliga', ccode: 'GER' },
+      { id: 999, name: 'Rwanda Premier League', ccode: 'RWA' }
+    ]
+  };
+
+  if (Date.now() < rapidApiCooldownUntil) {
+    cache.set(cacheKey, { timestamp: Date.now(), data: fallbackLeagues });
+    return res.json(fallbackLeagues);
   }
 
   try {
@@ -259,19 +395,11 @@ export async function handleFootballLeagues(_req: Request, res: Response) {
     cache.set(cacheKey, { timestamp: Date.now(), data: result });
     return res.json(result);
   } catch (err: any) {
-    console.warn('[RapidAPI Football Leagues Error]:', err.message);
-    return res.json({
-      status: 'fallback',
-      totalLeagues: 6,
-      leagues: [
-        { id: 42, name: 'Champions League', ccode: 'INT' },
-        { id: 47, name: 'Premier League', ccode: 'ENG' },
-        { id: 87, name: 'La Liga', ccode: 'ESP' },
-        { id: 55, name: 'Serie A', ccode: 'ITA' },
-        { id: 54, name: 'Bundesliga', ccode: 'GER' },
-        { id: 999, name: 'Rwanda Premier League', ccode: 'RWA' }
-      ]
-    });
+    if (isRateLimitError(err)) {
+      rapidApiCooldownUntil = Date.now() + 15 * 60 * 1000;
+    }
+    cache.set(cacheKey, { timestamp: Date.now(), data: fallbackLeagues });
+    return res.json(fallbackLeagues);
   }
 }
 
@@ -284,6 +412,10 @@ export async function handleFootballStandings(req: Request, res: Response) {
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_STANDINGS_MS) {
     return res.json(cached.data);
+  }
+
+  if (Date.now() < rapidApiCooldownUntil) {
+    return res.json({ status: 'fallback', leagueId, standings: [] });
   }
 
   try {
@@ -303,13 +435,16 @@ export async function handleFootballStandings(req: Request, res: Response) {
     cache.set(cacheKey, { timestamp: Date.now(), data: result });
     return res.json(result);
   } catch (err: any) {
-    console.warn(`[RapidAPI Football Standings League ${leagueId} Error]:`, err.message);
-    return res.json({
+    if (isRateLimitError(err)) {
+      rapidApiCooldownUntil = Date.now() + 15 * 60 * 1000;
+    }
+    const fallbackResult = {
       status: 'fallback',
       leagueId,
-      standings: [],
-      error: err.message
-    });
+      standings: []
+    };
+    cache.set(cacheKey, { timestamp: Date.now(), data: fallbackResult });
+    return res.json(fallbackResult);
   }
 }
 

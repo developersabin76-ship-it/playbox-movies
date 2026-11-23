@@ -31,12 +31,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
   const [progress, setProgress] = useState(0);
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [customStreamUrl, setCustomStreamUrl] = useState<string | null>(null);
 
   if (!item) return null;
 
-  const currentVideo = episodeId
+  const defaultVideo = episodeId
     ? item.episodes?.find((e) => e.id === episodeId)?.videoUrl || item.videoUrl
     : item.videoUrl;
+
+  const currentVideo = customStreamUrl || defaultVideo;
 
   const currentTitle = episodeId
     ? `${item.title} - ${item.episodes?.find((e) => e.id === episodeId)?.title}`
@@ -55,7 +58,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
     } else if (url.includes('watch?v=')) {
       videoId = url.split('watch?v=')[1]?.split('&')[0];
     }
-    return videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0` : url;
+    return videoId ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1` : url;
   };
 
   useEffect(() => {
@@ -233,21 +236,25 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
               <p className="text-xs text-slate-400 max-w-md mb-6 leading-relaxed">
                 Stream source: <span className="font-mono text-cyan-400 break-all">{currentVideo}</span>
               </p>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
-                  onClick={() => setHasError(false)}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-xs hover:bg-cyan-300 transition-transform flex items-center gap-2"
+                  onClick={() => {
+                    setHasError(false);
+                    setCustomStreamUrl(null);
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-xs hover:bg-cyan-300 transition-transform flex items-center gap-2 cursor-pointer"
                 >
-                  <RotateCcw className="w-4 h-4" /> Retry Playback
+                  <RotateCcw className="w-4 h-4" /> Retry Stream
                 </button>
-                <a
-                  href={currentVideo}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-5 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs hover:bg-slate-700 transition-transform flex items-center gap-2 border border-slate-700"
+                <button
+                  onClick={() => {
+                    setCustomStreamUrl('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4');
+                    setHasError(false);
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-slate-800 text-cyan-300 font-bold text-xs hover:bg-slate-700 transition-transform flex items-center gap-2 border border-slate-700 cursor-pointer"
                 >
-                  <ExternalLink className="w-4 h-4" /> Open Stream Link
-                </a>
+                  <Play className="w-4 h-4 fill-cyan-400" /> Play HD Backup Stream
+                </button>
               </div>
             </div>
           )}

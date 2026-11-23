@@ -60,9 +60,9 @@ const FOOTBALL_DATA_TOKEN = '0a8279e74c4a4d01a10a2f4ab9c0924a';
 const FOOTBALL_DATA_CACHE_KEY = 'lionel_football_data_org_cache_v1';
 const FOOTBALL_DATA_CACHE_TTL_MS = 5 * 60 * 1000; // Strictly cache for 5 minutes (10 req/min free limit)
 
-// Client-side quick cache to preserve speed
+// Client-side quick cache to preserve speed and stay within rate limits
 let cachedLive: { data: FootballMatchItem[]; timestamp: number } | null = null;
-const LIVE_CLIENT_TTL = 15 * 1000; // 15 seconds
+const LIVE_CLIENT_TTL = 5 * 60 * 1000; // 5 minutes
 
 /**
  * Fetch football fixtures and live scores from football-data.org API

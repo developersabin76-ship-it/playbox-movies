@@ -13,11 +13,13 @@ import {
   Sparkles,
   ShieldCheck,
   Check,
-  CreditCard
+  CreditCard,
+  Film
 } from 'lucide-react';
 import { SeriesItem, SeasonItem, EpisodeItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { updateWatchHistoryProgress, addDownloadItem } from '../services/contentStorage';
+import { getInSiteTrailerStream } from '../utils/trailerUtils';
 
 interface SeriesWatchPageProps {
   series: SeriesItem;
@@ -51,6 +53,9 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
   const [currentEpisode, setCurrentEpisode] = useState<EpisodeItem | null>(defaultEpisode || null);
   const [isCopiedShare, setIsCopiedShare] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
+
+  const trailerStream = getInSiteTrailerStream(series.trailerUrl || (series as any).trailer || currentEpisode?.videoUrl);
 
   // Sync state if initial props change
   useEffect(() => {
@@ -168,6 +173,19 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
+          {/* Trailer Preview Toggle */}
+          <button
+            onClick={() => setIsPlayingTrailer(!isPlayingTrailer)}
+            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              isPlayingTrailer
+                ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/30'
+                : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white hover:border-cyan-500/40'
+            }`}
+          >
+            <Film className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden sm:inline">{isPlayingTrailer ? 'Back to Episode' : 'Stream Trailer'}</span>
+          </button>
+
           {/* Watchlist Toggle */}
           <button
             onClick={() => onToggleWatchlist(series.id)}
@@ -202,7 +220,41 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
           
           {/* Main Video Player Container or Subscription Barrier */}
           <div className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden bg-black aspect-video border border-blue-950/70 shadow-2xl">
-            {isEpisodeLocked ? (
+            {isPlayingTrailer ? (
+              <div className="relative w-full h-full bg-black flex flex-col">
+                <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
+                  <button
+                    onClick={() => setIsPlayingTrailer(false)}
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Return to Episode</span>
+                  </button>
+                </div>
+                <div className="absolute top-4 right-4 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  STREAMED IN LIONEL STREAM
+                </div>
+                {trailerStream.isEmbed ? (
+                  <iframe
+                    src={trailerStream.src}
+                    title={`${series.title} Trailer`}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <video
+                    src={trailerStream.src}
+                    poster={series.backdropUrl || series.posterUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                )}
+              </div>
+            ) : isEpisodeLocked ? (
               // LOCKED EPISODE ACCESS BARRIER
               <div className="absolute inset-0 z-30 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
                 <div className="w-16 h-16 rounded-3xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mb-4 text-blue-400 shadow-xl shadow-blue-950/50">
@@ -218,15 +270,25 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
                   This episode is part of our VIP catalog. Upgrade to unlock all Agasobanuye series episodes, full HD streams, and instant offline downloads starting at only 500 RWF / month.
                 </p>
 
-                {onOpenSubscribe && (
+                <div className="flex flex-wrap items-center justify-center gap-3">
                   <button
-                    onClick={onOpenSubscribe}
-                    className="px-8 py-3.5 rounded-full bg-gradient-to-r from-cyan-400 to-blue-600 hover:from-cyan-300 hover:to-blue-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-900/50 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
+                    onClick={() => setIsPlayingTrailer(true)}
+                    className="px-6 py-3.5 rounded-full bg-slate-900 border border-cyan-500/50 hover:bg-slate-800 text-cyan-300 font-bold text-xs sm:text-sm shadow-lg flex items-center gap-2 cursor-pointer transition-transform hover:scale-105"
                   >
-                    <CreditCard className="w-4 h-4 text-slate-950" />
-                    <span>Get Instant VIP Pass (From 500 RWF)</span>
+                    <Film className="w-4 h-4 text-cyan-400" />
+                    <span>Stream Trailer (Free HD Preview)</span>
                   </button>
-                )}
+
+                  {onOpenSubscribe && (
+                    <button
+                      onClick={onOpenSubscribe}
+                      className="px-8 py-3.5 rounded-full bg-gradient-to-r from-cyan-400 to-blue-600 hover:from-cyan-300 hover:to-blue-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-900/50 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4 text-slate-950" />
+                      <span>Get Instant VIP Pass (From 500 RWF)</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               // ACTIVE VIDEO PLAYER
