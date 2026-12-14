@@ -804,6 +804,15 @@ Each item must have:
       }
 
       const videoStream = response.data;
+      const cleanupStream = () => {
+        if (videoStream && typeof videoStream.destroy === "function" && !videoStream.destroyed) {
+          videoStream.destroy();
+        }
+      };
+
+      req.on("close", cleanupStream);
+      res.on("error", cleanupStream);
+
       videoStream.on("error", (err: any) => {
         if (
           err?.code === 'ERR_CANCELED' ||
@@ -1328,12 +1337,19 @@ User Search: "${query}"`,
   });
 
   // Vite development middleware or static production serving
+  let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
+    process.env.DISABLE_HMR = "true";
+    viteServer = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: "spa",
     });
-    app.use(vite.middlewares);
+    app.use(viteServer.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
@@ -1342,9 +1358,42 @@ User Search: "${query}"`,
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const httpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`LIONEL STREAM Server running on http://0.0.0.0:${PORT}`);
   });
+
+  httpServer.on("error", (err: any) => {
+    console.error("[Server HTTP Error]:", err?.message || err);
+    if (err?.code === "EADDRINUSE") {
+      process.exit(1);
+    }
+  });
+
+  const shutdown = async () => {
+    try {
+      if (viteServer) {
+        await viteServer.close();
+      }
+      httpServer.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 2000).unref();
+    } catch {
+      process.exit(0);
+    }
+  };
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }
 
-startServer();
+process.on("unhandledRejection", (reason) => {
+  console.warn("[Server Unhandled Rejection]:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Server Uncaught Exception]:", err);
+});
+
+startServer().catch((err) => {
+  console.error("[Server Startup Error]:", err);
+  process.exit(1);
+});

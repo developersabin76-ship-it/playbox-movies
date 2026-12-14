@@ -63,6 +63,7 @@ export default function App() {
   // Search initial query/category state - default to Movies
   const [searchInitialQuery, setSearchInitialQuery] = useState<string>('');
   const [searchInitialCategory, setSearchInitialCategory] = useState<string>('Movies');
+  const [headerSearchQuery, setHeaderSearchQuery] = useState<string>('');
 
   // Loaded Application Data
   const [movies, setMovies] = useState<MovieItem[]>([]);
@@ -187,7 +188,7 @@ export default function App() {
   ], [movies, series, watchlist]);
 
   return (
-    <div className="relative min-h-screen bg-[#050a16] text-slate-100 font-sans selection:bg-yellow-400 selection:text-slate-950 overflow-x-hidden flex flex-col select-none rwanda-ambient-bg">
+    <div className="relative min-h-screen bg-[#090d18] text-slate-100 font-sans selection:bg-[#7c94ff] selection:text-slate-950 overflow-x-hidden flex flex-col select-none rwanda-ambient-bg">
       
       {/* ==========================================
           1. TOP NAVIGATION HEADER
@@ -195,6 +196,14 @@ export default function App() {
       <Header
         activeTab={activeTab}
         setActiveTab={(tab) => setActiveTab(tab as any)}
+        searchQuery={headerSearchQuery}
+        onSearchChange={(q) => setHeaderSearchQuery(q)}
+        onSearchSubmit={(q) => {
+          setSearchInitialQuery(q);
+          if (activeTab !== 'home') {
+            setActiveTab('search');
+          }
+        }}
         onOpenSearch={() => handleOpenSearch('Movies')}
         onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
         onOpenSettings={() => setIsSettingsModalOpen(true)}
@@ -203,10 +212,11 @@ export default function App() {
         onReplayIntro={handleReplayIntro}
         user={user}
         watchlistCount={watchlist.length}
+        notifications={notifications}
       />
 
       {/* ==========================================
-          2. FLOATING LEFT CAPSULE SIDE DOCK (DESKTOP)
+          2. LEFT VERTICAL ICON SIDEBAR (DESKTOP)
           ========================================== */}
       <SideDock
         activeTab={activeTab}
@@ -225,7 +235,7 @@ export default function App() {
       {/* ==========================================
           3. MAIN CONTENT ROUTER & VIEWPORT
           ========================================== */}
-      <main className="flex-1 w-full transition-all pl-0 md:pl-16 pb-20 md:pb-0">
+      <main className="flex-1 w-full transition-all pl-0 md:pl-[72px] pb-20 md:pb-0">
         
         {/* VIEW 1: HOME STREAMING HUB */}
         {activeTab === 'home' && (
@@ -237,6 +247,8 @@ export default function App() {
             liveChannels={channels}
             watchHistory={watchHistory}
             user={user}
+            searchQuery={headerSearchQuery}
+            onClearSearch={() => setHeaderSearchQuery('')}
             onSelectMovie={(movie) => {
               setSelectedMovie(movie);
               setActiveTab('movies');
@@ -256,6 +268,10 @@ export default function App() {
             onToggleWatchlist={handleToggleWatchlist}
             onQuickPreview={(item) => setPreviewQuickItem(item)}
             onOpenMatches={() => setActiveTab('matches')}
+            onOpenRadio={() => setActiveTab('radio')}
+            onViewAllMovies={() => setActiveTab('movies')}
+            onViewAllSeries={() => setActiveTab('series')}
+            onViewAllChannels={() => setActiveTab('channels')}
             onOpenRequestModal={() => setIsRequestModalOpen(true)}
           />
         )}
