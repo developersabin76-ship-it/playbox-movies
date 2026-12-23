@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { PlayBoxLoader } from './PlayBoxLoader';
 import Hls from 'hls.js';
 import { Play, Pause, Volume2, VolumeX, Maximize, AlertCircle, Loader2, RotateCcw } from 'lucide-react';
 
@@ -27,6 +28,7 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [useProxyFallback, setUseProxyFallback] = useState(false);
+  const [showControls, setShowControls] = useState(true);
 
   const reportError = (err: string | null) => {
     setErrorMessage(err);
@@ -207,12 +209,16 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
   };
 
   const toggleFullscreen = () => {
-    const video = videoRef.current;
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (!video) return;
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
-    } else {
-      video.requestFullscreen().catch(() => {});
+    } else if (video.requestFullscreen) {
+      video.requestFullscreen().catch(() => {
+        video.webkitEnterFullscreen?.();
+      });
+    } else if (video.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen();
     }
   };
 
@@ -223,13 +229,15 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full bg-slate-950 flex flex-col justify-center items-center overflow-hidden group select-none min-h-[300px]">
+    <div
+      onTouchStart={() => setShowControls(true)}
+      onClick={() => setShowControls(true)}
+      className="relative w-full h-full bg-slate-950 flex flex-col justify-center items-center overflow-hidden group select-none"
+    >
       {/* Loading Overlay */}
       {isLoading && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/90 backdrop-blur-md text-white p-4">
-          <Loader2 className="w-10 h-10 text-amber-500 animate-spin mb-3" />
-          <p className="text-sm font-bold text-slate-200">Connecting to Live Stream...</p>
-          <p className="text-xs text-slate-400 font-mono mt-1">HLS Buffer Initializing</p>
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 text-white p-4">
+          <PlayBoxLoader label="Connecting to live stream..." />
         </div>
       )}
 
@@ -278,32 +286,39 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
         </button>
       )}
 
-      {/* Control Overlay */}
+      {/* Control Overlay — visible on hover, pause, or touch */}
       {!errorMessage && (
-        <div className="absolute bottom-0 inset-x-0 z-20 p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between text-white gap-3">
-          <div className="flex items-center gap-3">
+        <div
+          className={`absolute bottom-0 inset-x-0 z-20 p-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent transition-opacity flex items-center justify-between text-white gap-2 sm:gap-3 ${
+            !isPlaying || showControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          }`}
+        >
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <button
               onClick={togglePlay}
-              className="p-2 rounded-xl bg-slate-900/80 hover:bg-amber-500 hover:text-slate-950 text-white transition-colors"
+              aria-label={isPlaying ? 'Pause live TV' : 'Play live TV'}
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-amber-500 hover:text-slate-950 text-white transition-colors cursor-pointer"
             >
               {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={toggleMute}
-                className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
+                aria-label={isMuted ? 'Unmute live TV' : 'Mute live TV'}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
                 {isMuted || volume === 0 ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-cyan-400" />}
               </button>
               <input
                 type="range"
+                aria-label="Live TV volume"
                 min="0"
                 max="1"
                 step="0.05"
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
-                className="w-16 sm:w-24 accent-amber-500 cursor-pointer"
+                className="hidden sm:block w-24 accent-amber-500 cursor-pointer"
               />
             </div>
 
@@ -315,12 +330,13 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-red-600 text-white font-extrabold animate-pulse">
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-red-600 text-white font-extrabold">
               LIVE HLS
             </span>
             <button
               onClick={toggleFullscreen}
-              className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
+              aria-label="Fullscreen live TV"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
               <Maximize className="w-5 h-5" />
             </button>

@@ -1,181 +1,89 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { MediaCoreLogo } from './MediaCoreLogo';
-import { FastForward } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { PlayBoxSymbol } from './PlayBoxLogo';
 
 export interface MediaCoreLoadingProps {
-  /** Callback fired once animation completes and exit transition finishes */
+  /** Callback fired once startup animation finishes or is skipped */
   onComplete?: () => void;
   /** Whether the loading overlay is currently active */
   isOpen?: boolean;
-  /** Target duration in milliseconds (default: 2200ms) */
+  /** Target duration in milliseconds (default: 1650ms) */
   minDuration?: number;
-  /** Optional custom subtitle / tagline */
+  /** Kept for API compatibility */
   tagline?: string;
   /** Whether user can click to skip intro immediately */
   allowSkip?: boolean;
 }
 
+/**
+ * Lightweight pure-black (#000000) PLAYBOX startup screen.
+ * 3-stage pure CSS animation (no motion library, no circular rings, no particles):
+ *   1. Fade in the 3D PLAYBOX play symbol
+ *   2. Slide the PLAYBOX wordmark out from behind the symbol
+ *   3. Hold the complete logo with a very subtle glow
+ */
 export const MediaCoreLoading: React.FC<MediaCoreLoadingProps> = ({
   onComplete,
   isOpen = true,
-  minDuration = 2200,
-  allowSkip = true
+  minDuration = 1650,
+  allowSkip = true,
 }) => {
-  const [progress, setProgress] = useState(0);
-  const [isExiting, setIsExiting] = useState(false);
-  const animationFrameRef = useRef<number | null>(null);
-  const startTimeRef = useRef<number | null>(null);
   const onCompleteRef = useRef(onComplete);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
-  // Check for reduced motion preference
-  const prefersReducedMotion = typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   useEffect(() => {
     if (!isOpen) return;
 
-    if (prefersReducedMotion) {
-      const quickTimer = setTimeout(() => {
-        setIsExiting(true);
-        setTimeout(() => {
-          onCompleteRef.current?.();
-        }, 200);
-      }, 400);
-      return () => clearTimeout(quickTimer);
-    }
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const duration = minDuration;
-    startTimeRef.current = performance.now();
-
-    const updateFrame = (currentTime: number) => {
-      const elapsed = currentTime - (startTimeRef.current || currentTime);
-      const calculatedProgress = Math.min(100, Math.floor((elapsed / duration) * 100));
-
-      setProgress((prev) => (prev === calculatedProgress ? prev : calculatedProgress));
-
-      if (calculatedProgress < 100) {
-        animationFrameRef.current = requestAnimationFrame(updateFrame);
-      } else {
-        // Reached 100%: smooth exit
-        setIsExiting(true);
-        setTimeout(() => {
-          onCompleteRef.current?.();
-        }, 450);
-      }
-    };
-
-    animationFrameRef.current = requestAnimationFrame(updateFrame);
-
-    return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-    };
-  }, [isOpen, minDuration, prefersReducedMotion]);
-
-  const handleSkip = () => {
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-    }
-    setIsExiting(true);
-    setTimeout(() => {
+    const duration = prefersReducedMotion ? 150 : Math.min(Math.max(minDuration, 1200), 2000);
+    const timer = window.setTimeout(() => {
       onCompleteRef.current?.();
-    }, 150);
-  };
+    }, duration);
+
+    return () => window.clearTimeout(timer);
+  }, [isOpen, minDuration]);
 
   if (!isOpen) return null;
 
-  // Dynamic calculations for pure cinematic logo glow & sweep
-  const glowMultiplier = Math.min(1.8, 0.6 + (progress / 100) * 1.2);
-  const lightSweepPos = progress >= 25 && progress <= 80 ? ((progress - 25) / 55) * 100 : 0;
-  const skylineOpacityVal = Math.min(1, 0.4 + (progress / 100) * 0.6);
-  const borderLightPercentage = (progress * 3) % 100;
-  const filmStripRotationAngle = (progress / 100) * 10;
-
   return (
-    <AnimatePresence>
-      {!isExiting && (
-        <motion.div
-          key="mediacore-loading-screen"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{
-            opacity: 0,
-            scale: 1.06,
-            filter: 'blur(10px)',
-            transition: { duration: 0.45, ease: [0.4, 0, 0.2, 1] }
-          }}
-          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#010309] text-white select-none overflow-hidden"
-          style={{
-            background: 'radial-gradient(ellipse at center, #051024 0%, #020612 50%, #000206 100%)'
-          }}
-        >
-          {/* Volumetric Radial Ambient Neon Aura */}
-          <div
-            className="absolute w-[600px] h-[600px] rounded-full pointer-events-none blur-[140px] opacity-45 transition-transform duration-500"
-            style={{
-              background: 'radial-gradient(circle, rgba(0, 240, 255, 0.4) 0%, rgba(0, 255, 102, 0.25) 55%, transparent 75%)',
-              transform: `scale(${0.95 + (progress / 100) * 0.2})`
-            }}
-          />
+    <div
+      role="status"
+      aria-label="Loading PLAYBOX"
+      onClick={allowSkip ? () => onCompleteRef.current?.() : undefined}
+      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#000000] text-white select-none"
+    >
+      <div className="playbox-startup-lockup flex items-center justify-center gap-3 sm:gap-4 px-4">
+        {/* Stage 1: Fade in the 3D PLAYBOX play symbol */}
+        <div className="playbox-startup-symbol relative z-10 shrink-0">
+          <PlayBoxSymbol className="w-14 h-14 sm:w-16 sm:h-16" idSuffix="startup" />
+        </div>
 
-          {/* Rotating Subtle Ambient Halo Ring */}
-          <div
-            className="absolute w-[640px] h-[640px] rounded-full border border-cyan-400/15 pointer-events-none"
-            style={{
-              transform: `rotate(${progress * 1.5}deg)`,
-              boxShadow: 'inset 0 0 70px rgba(0, 240, 255, 0.08), 0 0 90px rgba(0, 255, 102, 0.08)'
-            }}
-          />
-
-          {/* =========================================================
-              ONLY THE ICONIC MEDIACORETV LOGO IS VISIBLE
-              ========================================================= */}
-          <div className="relative z-20 flex flex-col items-center justify-center max-w-xl px-4 text-center">
-            <motion.div
-              initial={{ scale: 0.82, opacity: 0, y: 10 }}
-              animate={{
-                scale: 1,
-                opacity: 1,
-                y: 0
-              }}
-              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-80 sm:w-96 md:w-[480px]"
-            >
-              <MediaCoreLogo
-                size="hero"
-                glowIntensity={glowMultiplier}
-                lightSweepProgress={lightSweepPos}
-                pulsePlay={true}
-                skylineOpacity={skylineOpacityVal}
-                isAnimated={true}
-                borderLightPos={borderLightPercentage}
-                filmStripRotate={filmStripRotationAngle}
-                showTagline={true}
-                showFeatures={false}
-              />
-            </motion.div>
+        {/* Stage 2: Slide the PLAYBOX wordmark out from behind the symbol */}
+        <div className="overflow-hidden relative z-0 py-1">
+          <div className="playbox-startup-wordmark font-display text-4xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none whitespace-nowrap">
+            <span className="text-white">PLAY</span>
+            <span className="text-cyan-400">BOX</span>
           </div>
+        </div>
+      </div>
 
-          {/* Quick Skip Control */}
-          {allowSkip && (
-            <button
-              onClick={handleSkip}
-              className="absolute bottom-6 right-6 z-30 px-3.5 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-cyan-500/30 hover:border-cyan-400 text-slate-300 hover:text-cyan-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer backdrop-blur-md group shadow-lg"
-              title="Skip intro"
-            >
-              <span>Skip</span>
-              <FastForward className="w-3.5 h-3.5 text-cyan-400 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          )}
-
-        </motion.div>
+      {allowSkip && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onCompleteRef.current?.();
+          }}
+          className="absolute bottom-6 right-6 px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-slate-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+        >
+          Skip
+        </button>
       )}
-    </AnimatePresence>
+    </div>
   );
 };

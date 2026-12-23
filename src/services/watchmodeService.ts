@@ -7,6 +7,7 @@ import {
   WatchmodeEpisode,
   MediaItem
 } from '../types';
+import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from './tmdbService';
 
 export interface WatchmodeStatusResponse {
   configured: boolean;
@@ -128,7 +129,7 @@ export function convertWatchmodeToMediaItem(
       id: `wm_cast_${c.id || idx}`,
       name: c.name,
       character: c.character || 'Cast Member',
-      photoUrl: c.headshot_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'
+      photoUrl: c.headshot_url || NO_POSTER_PLACEHOLDER
     }));
 
   const episodes = (wm.seasons || []).flatMap((s) =>
@@ -150,8 +151,8 @@ export function convertWatchmodeToMediaItem(
     originalTitle: wm.original_title,
     type: isSeries ? 'series' : 'movie',
     region: 'global',
-    bannerUrl: wm.backdrop || wm.poster || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80',
-    posterUrl: wm.poster || 'https://images.unsplash.com/photo-1594909122845-11baa439b7bf?auto=format&fit=crop&w=600&q=80',
+    bannerUrl: wm.backdrop || wm.poster || NO_BACKDROP_PLACEHOLDER,
+    posterUrl: wm.poster || NO_POSTER_PLACEHOLDER,
     videoUrl: customVideoUrl || '',
     trailerUrl: wm.trailer || undefined,
     synopsis: wm.plot_overview || 'No synopsis available for this title.',

@@ -2,121 +2,315 @@
   "entities": {
     "Movie": {
       "title": "Movie",
-      "description": "Represents an uploaded Agasobanuye movie with video stream URL, poster logo, umusobanuzi, genre, and metadata.",
+      "description": "Published or draft movie catalog item managed by verified admins.",
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the movie"
-        },
-        "title": {
-          "type": "string",
-          "description": "Title of the movie"
-        },
-        "videoUrl": {
-          "type": "string",
-          "description": "Direct streaming video URL, HLS m3u8, or YouTube/Embed link"
-        },
-        "posterUrl": {
-          "type": "string",
-          "description": "URL to the cover image / logo"
-        },
-        "logoUrl": {
-          "type": "string",
-          "description": "URL to the movie badge or poster"
-        },
-        "umusobanuzi": {
-          "type": "string",
-          "description": "Name of the translator / commentator (e.g., Rocky Kimomo, Junior Giti, Sankara)"
-        },
-        "type": {
-          "type": "string",
-          "description": "Movie or Series classification"
-        },
-        "type_category": {
-          "type": "string",
-          "description": "Genre classification (e.g., Horror, Action, Drama, Sci-Fi)"
-        },
-        "description": {
-          "type": "string",
-          "description": "Summary or synopsis"
-        },
-        "streamType": {
-          "type": "string",
-          "description": "Stream format type"
-        },
-        "isLive": {
-          "type": "boolean",
-          "description": "Whether the item is a live stream"
-        },
-        "isEnabled": {
-          "type": "boolean",
-          "description": "Whether item is visible in the library"
-        },
-        "rating": {
-          "type": "number",
-          "description": "User rating score"
-        },
-        "year": {
-          "type": "number",
-          "description": "Release year"
-        },
-        "createdAt": {
-          "type": "string",
-          "description": "Timestamp when uploaded"
-        },
-        "updatedAt": {
-          "type": "string",
-          "description": "Timestamp when modified"
-        }
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "posterUrl": { "type": "string", "maxLength": 2000 },
+        "backdropUrl": { "type": "string", "maxLength": 2000 },
+        "logoUrl": { "type": "string", "maxLength": 2000 },
+        "trailerUrl": { "type": "string", "maxLength": 2000 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "umusobanuzi": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "maxLength": 40 },
+        "type_category": { "type": "string", "maxLength": 80 },
+        "genres": { "type": "array", "description": "Up to 10 genre tags" },
+        "language": { "type": "string", "maxLength": 60 },
+        "year": { "type": "number" },
+        "rating": { "type": "number" },
+        "duration": { "type": "string", "maxLength": 40 },
+        "quality": { "type": "string", "maxLength": 40 },
+        "isFeatured": { "type": "boolean" },
+        "isTrending": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "isEnabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "UNPUBLISHED"] },
+        "access": { "type": "string", "enum": ["FREE", "PREMIUM"] },
+        "posterStoragePath": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "title", "videoUrl"]
     },
-    "TvChannel": {
-      "title": "TvChannel",
-      "description": "Curated live TV broadcast network information",
+    "Series": {
+      "title": "Series",
+      "description": "TV Series catalog entry.",
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Channel identifier"
-        },
-        "name": {
-          "type": "string",
-          "description": "Channel station name"
-        },
-        "logo": {
-          "type": "string",
-          "description": "Channel logo image URL"
-        },
-        "streamUrl": {
-          "type": "string",
-          "description": "Live stream URL"
-        },
-        "country": {
-          "type": "string",
-          "description": "Country of origin"
-        },
-        "category": {
-          "type": "string",
-          "description": "Broadcast genre category"
-        },
-        "isLive": {
-          "type": "boolean",
-          "description": "Live broadcast indicator"
-        }
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "posterUrl": { "type": "string", "maxLength": 2000 },
+        "backdropUrl": { "type": "string", "maxLength": 2000 },
+        "genres": { "type": "array" },
+        "language": { "type": "string", "maxLength": 60 },
+        "year": { "type": "number" },
+        "rating": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "isTrending": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "UNPUBLISHED"] },
+        "access": { "type": "string", "enum": ["FREE", "PREMIUM"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "status"]
+    },
+    "Season": {
+      "title": "Season",
+      "description": "Season belonging to a series.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seasonNumber": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "posterUrl": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "UNPUBLISHED"] }
+      },
+      "required": ["id", "seriesId", "seasonNumber", "title", "status"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "Episode belonging to a season/series.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seasonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seasonNumber": { "type": "number" },
+        "episodeNumber": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "videoUrl": { "type": "string", "maxLength": 2000 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2000 },
+        "duration": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "UNPUBLISHED"] }
+      },
+      "required": ["id", "seriesId", "seasonId", "episodeNumber", "title", "status"]
+    },
+    "TVChannel": {
+      "title": "TVChannel",
+      "description": "Live television channel entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "logo": { "type": "string", "maxLength": 2000 },
+        "streamUrl": { "type": "string", "maxLength": 2000 },
+        "country": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 10 },
+        "category": { "type": "string", "maxLength": 80 },
+        "isLive": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT", "ONLINE", "OFFLINE", "UNKNOWN"] }
       },
       "required": ["id", "name"]
+    },
+    "RadioStation": {
+      "title": "RadioStation",
+      "description": "Live FM or online radio station entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "logo": { "type": "string", "maxLength": 2000 },
+        "streamUrl": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "country": { "type": "string", "maxLength": 80 },
+        "frequency": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 80 },
+        "isFeatured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] }
+      },
+      "required": ["id", "name", "streamUrl", "status"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Content genre or entertainment category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scope": { "type": "string", "enum": ["movies", "series", "tv", "radio", "news", "all"] },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "slug"]
+    },
+    "FootballEntity": {
+      "title": "FootballEntity",
+      "description": "Managed football matches, leagues, teams, videos, or news items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 240 },
+        "name": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "maxLength": 40 },
+        "url": { "type": "string", "maxLength": 2000 },
+        "thumbnail": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and personalization preferences. No passwords or self-assigned roles stored here.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "username": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 2000 },
+        "photoStoragePath": { "type": "string", "maxLength": 500 },
+        "preferredLanguage": { "type": "string", "maxLength": 40 },
+        "contentLanguage": { "type": "string", "maxLength": 40 },
+        "movieGenres": { "type": "array" },
+        "seriesGenres": { "type": "array" },
+        "favoriteTeams": { "type": "array" },
+        "favoriteTeamIds": { "type": "array" },
+        "favoriteLeagues": { "type": "array" },
+        "favoriteLeagueIds": { "type": "array" },
+        "favoriteTVChannels": { "type": "array" },
+        "favoriteRadioStations": { "type": "array" },
+        "newsInterests": { "type": "array" },
+        "dismissedRecommendationIds": { "type": "array" },
+        "onboardingCompleted": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "onboardingCompleted", "accountStatus"]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "User watchlist or favorite item stored in Users/{uid} subcollections.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["movie", "series", "team", "league", "channel", "radio", "news"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["itemId", "uid", "itemType", "title"]
+    },
+    "ViewingHistoryEntry": {
+      "title": "ViewingHistoryEntry",
+      "description": "User viewing progress item stored under Users/{uid}/ViewingHistory.",
+      "type": "object",
+      "properties": {
+        "contentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["movie", "series", "episode", "channel"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "posterUrl": { "type": "string", "maxLength": 2000 },
+        "videoUrl": { "type": "string", "maxLength": 2000 },
+        "currentTime": { "type": "number" },
+        "duration": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "lastWatched": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["contentId", "uid", "type", "title", "progressPercent"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Notification item for a user or global announcement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "type": { "type": "string", "maxLength": 40 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "message", "isRead"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Platform-wide configuration editable strictly by verified admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "siteName": { "type": "string", "maxLength": 100 },
+        "siteTagline": { "type": "string", "maxLength": 200 },
+        "announcement": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator membership doc keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "grantedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "User-submitted report on broken stream or content issue.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "contentId", "reason", "status"]
+    },
+    "UserFeedback": {
+      "title": "UserFeedback",
+      "description": "User feedback or movie request submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "subject", "message", "status"]
     }
   },
   "firestore": {
-    "/movies/{movieId}": {
-      "schema": "Movie",
-      "description": "Global collection of uploaded Agasobanuye movies"
-    },
-    "/channels/{channelId}": {
-      "schema": "TvChannel",
-      "description": "Live Rwandan TV channels collection"
-    }
+    "/Movies/{movieId}": { "schema": { "$ref": "#/entities/Movie" }, "description": "Primary movies catalog" },
+    "/movies/{movieId}": { "schema": { "$ref": "#/entities/Movie" }, "description": "Legacy movies alias preserved for compatibility" },
+    "/Series/{seriesId}": { "schema": { "$ref": "#/entities/Series" }, "description": "TV series catalog" },
+    "/Seasons/{seasonId}": { "schema": { "$ref": "#/entities/Season" }, "description": "Series seasons" },
+    "/Episodes/{episodeId}": { "schema": { "$ref": "#/entities/Episode" }, "description": "Series episodes" },
+    "/TVChannels/{channelId}": { "schema": { "$ref": "#/entities/TVChannel" }, "description": "Live TV channels catalog" },
+    "/channels/{channelId}": { "schema": { "$ref": "#/entities/TVChannel" }, "description": "Legacy channels alias preserved for compatibility" },
+    "/RadioStations/{stationId}": { "schema": { "$ref": "#/entities/RadioStation" }, "description": "Live FM/online radio stations" },
+    "/Categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Entertainment categories and genres" },
+    "/FootballMatches/{matchId}": { "schema": { "$ref": "#/entities/FootballEntity" }, "description": "Managed football fixtures" },
+    "/FootballLeagues/{leagueId}": { "schema": { "$ref": "#/entities/FootballEntity" }, "description": "Managed football competitions" },
+    "/FootballTeams/{teamId}": { "schema": { "$ref": "#/entities/FootballEntity" }, "description": "Managed football teams" },
+    "/FootballVideos/{videoId}": { "schema": { "$ref": "#/entities/FootballEntity" }, "description": "Managed football highlight videos" },
+    "/FootballNews/{newsId}": { "schema": { "$ref": "#/entities/FootballEntity" }, "description": "Managed football news articles" },
+    "/Users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private user account profile & personalization preferences" },
+    "/Users/{uid}/Watchlist/{itemId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Per-user watchlist subcollection" },
+    "/Users/{uid}/Favorites/{itemId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Per-user favorites subcollection" },
+    "/Users/{uid}/ViewingHistory/{contentId}": { "schema": { "$ref": "#/entities/ViewingHistoryEntry" }, "description": "Per-user viewing history subcollection" },
+    "/Users/{uid}/Notifications/{notifId}": { "schema": { "$ref": "#/entities/UserNotification" }, "description": "Per-user notifications subcollection" },
+    "/Watchlists/{entryId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Top-level owner-scoped watchlist records" },
+    "/Favorites/{entryId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Top-level owner-scoped favorite records" },
+    "/ViewingHistory/{entryId}": { "schema": { "$ref": "#/entities/ViewingHistoryEntry" }, "description": "Top-level owner-scoped viewing history records" },
+    "/Notifications/{notifId}": { "schema": { "$ref": "#/entities/UserNotification" }, "description": "Global announcements and notifications" },
+    "/AppSettings/{settingId}": { "schema": { "$ref": "#/entities/AppSetting" }, "description": "Platform-wide public settings (admin-write only)" },
+    "/AdminUsers/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Trusted admin role registry" },
+    "/ContentReports/{reportId}": { "schema": { "$ref": "#/entities/ContentReport" }, "description": "Content issue reports" },
+    "/UserFeedback/{feedbackId}": { "schema": { "$ref": "#/entities/UserFeedback" }, "description": "User feedback and requests" }
   }
 }

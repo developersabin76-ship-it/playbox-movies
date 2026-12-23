@@ -26,6 +26,16 @@ import {
   DEFAULT_USER_PROFILE,
   DEFAULT_DEVELOPER_PROFILE
 } from '../data/mockData';
+import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from './tmdbService';
+
+export const REMOVED_SAMPLE_MOVIE_IDS = new Set<string>([
+  'mov_lucky_strike',
+  'mov_the_beekeeper',
+  'mov_civil_war_2025',
+  'mov_black_panther_wakanda',
+  'mov_oppenheimer_agasobanuye',
+  'mov_avatar_water'
+]);
 
 // Storage keys
 export const STORAGE_KEYS = {
@@ -52,14 +62,18 @@ export function getStoredMovies(): MovieItem[] {
     const raw = localStorage.getItem(STORAGE_KEYS.MOVIES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter((m: any) => m && !REMOVED_SAMPLE_MOVIE_IDS.has(m.id));
+        if (cleaned.length !== parsed.length) {
+          saveStoredMovies(cleaned);
+        }
+        return cleaned;
+      }
     }
   } catch (e) {
     console.warn('Error reading movies:', e);
   }
-  // Initialize with seed movies
-  saveStoredMovies(SEED_MOVIES);
-  return SEED_MOVIES;
+  return [];
 }
 
 export function saveStoredMovies(movies: MovieItem[]): void {
@@ -139,7 +153,17 @@ export function getStoredSeries(): SeriesItem[] {
     const raw = localStorage.getItem(STORAGE_KEYS.SERIES);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const serialized = JSON.stringify(parsed);
+        const hasStaleAssets =
+          serialized.includes('images.unsplash.com') ||
+          serialized.includes('commondatastorage.googleapis.com/gtv-videos-bucket/sample/');
+        if (hasStaleAssets) {
+          saveStoredSeries(SEED_SERIES);
+          return SEED_SERIES;
+        }
+        return parsed;
+      }
     }
   } catch (e) {
     console.warn('Error reading series:', e);
@@ -442,7 +466,13 @@ export function getStoredWatchHistory(): WatchHistoryEntry[] {
     const raw = localStorage.getItem(STORAGE_KEYS.WATCH_HISTORY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter((h: any) => h && !REMOVED_SAMPLE_MOVIE_IDS.has(h.contentId));
+        if (cleaned.length !== parsed.length) {
+          localStorage.setItem(STORAGE_KEYS.WATCH_HISTORY, JSON.stringify(cleaned));
+        }
+        return cleaned;
+      }
     }
   } catch (e) {
     console.warn('Error reading watch history:', e);
@@ -487,7 +517,13 @@ export function getStoredDownloads(): DownloadedItem[] {
     const raw = localStorage.getItem(STORAGE_KEYS.DOWNLOADS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter((d: any) => d && !REMOVED_SAMPLE_MOVIE_IDS.has(d.contentId));
+        if (cleaned.length !== parsed.length) {
+          localStorage.setItem(STORAGE_KEYS.DOWNLOADS, JSON.stringify(cleaned));
+        }
+        return cleaned;
+      }
     }
   } catch (e) {
     console.warn('Error reading downloads:', e);
@@ -613,7 +649,27 @@ export function getStoredUserProfile(): UserProfile {
     const raw = localStorage.getItem(STORAGE_KEYS.USER_PROFILE);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.email) return parsed;
+      if (parsed && parsed.email) {
+        const cleanedWatchlist = Array.isArray(parsed.watchlist)
+          ? parsed.watchlist.filter((id: string) => !REMOVED_SAMPLE_MOVIE_IDS.has(id))
+          : [];
+        const cleanedFavorites = Array.isArray(parsed.favorites)
+          ? parsed.favorites.filter((id: string) => !REMOVED_SAMPLE_MOVIE_IDS.has(id))
+          : [];
+        const cleanedHistory = Array.isArray(parsed.watchHistory)
+          ? parsed.watchHistory.filter((h: any) => h && !REMOVED_SAMPLE_MOVIE_IDS.has(h.contentId))
+          : [];
+        const cleanedDownloads = Array.isArray(parsed.downloads)
+          ? parsed.downloads.filter((d: any) => d && !REMOVED_SAMPLE_MOVIE_IDS.has(d.contentId))
+          : [];
+        return {
+          ...parsed,
+          watchlist: cleanedWatchlist,
+          favorites: cleanedFavorites,
+          watchHistory: cleanedHistory,
+          downloads: cleanedDownloads
+        };
+      }
     }
   } catch (e) {
     console.warn('Error reading user profile:', e);
@@ -714,8 +770,8 @@ export function addContentItem(newItem: ContentItem): ContentItem[] {
     slug: newItem.id.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
     title: newItem.title,
     description: newItem.description || '',
-    posterUrl: newItem.poster || newItem.logo || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-    backdropUrl: newItem.poster || newItem.logo || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80',
+    posterUrl: newItem.poster || newItem.logo || NO_POSTER_PLACEHOLDER,
+    backdropUrl: newItem.poster || newItem.logo || NO_BACKDROP_PLACEHOLDER,
     videoUrl: newItem.videoUrl || newItem.streamUrl || '',
     lowVideoUrl: newItem.videoUrl || newItem.streamUrl || '',
     midVideoUrl: newItem.videoUrl || newItem.streamUrl || '',
@@ -786,8 +842,8 @@ export function convertContentToMediaItem(item: ContentItem): MediaItem {
     id: item.id,
     title: item.title,
     type: item.type === 'movie' ? 'movie' : 'series',
-    posterUrl: item.poster || item.logo || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-    backdropUrl: item.poster || item.logo || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80',
+    posterUrl: item.poster || item.logo || NO_POSTER_PLACEHOLDER,
+    backdropUrl: item.poster || item.logo || NO_BACKDROP_PLACEHOLDER,
     videoUrl: item.streamUrl || item.videoUrl || '',
     streamUrl: item.streamUrl || item.videoUrl || '',
     description: item.description || '',

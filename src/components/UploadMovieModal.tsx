@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Film, Upload, Play, Sparkles, CheckCircle2, AlertCircle, Mic2, Tag, Database, Image, Clock, Flame } from 'lucide-react';
 import { saveMovieToFirestore } from '../services/firestoreMovieService';
+import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from '../services/tmdbService';
 
 interface UploadMovieModalProps {
   isOpen: boolean;
@@ -87,9 +88,8 @@ export const UploadMovieModal: React.FC<UploadMovieModalProps> = ({
       : movieType;
 
     const finalType = rawType.replace(' 💀', '');
-    const defaultPoster = 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80';
-    const finalPoster = posterUrl.trim() || defaultPoster;
-    const finalBackdrop = backdropUrl.trim() || finalPoster;
+    const finalPoster = posterUrl.trim() || NO_POSTER_PLACEHOLDER;
+    const finalBackdrop = backdropUrl.trim() || (posterUrl.trim() ? posterUrl.trim() : NO_BACKDROP_PLACEHOLDER);
 
     setIsSubmitting(true);
 

@@ -1,39 +1,665 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper to validate movie data schema
+
+    // ---------------------------------------------------------
+    // GLOBAL SAFETY NET: DEFAULT DENY
+    // ---------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // HARDENED PRIMITIVE HELPERS
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'developersabin76@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/AdminUsers/$(request.auth.uid))
+      );
+    }
+
+    function isSafeUrl(val) {
+      return val is string && val.size() <= 2000 && (
+        val.size() == 0 ||
+        val.matches('^https://.*') ||
+        val.matches('^http://.*') ||
+        val.matches('^/.*')
+      );
+    }
+
+    function isOptionalSafeUrl(data, key) {
+      return !(key in data) || isSafeUrl(data[key]);
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptionalNumberRange(data, key, minVal, maxVal) {
+      return !(key in data) || (
+        data[key] is number && data[key] >= minVal && data[key] <= maxVal
+      );
+    }
+
+    function isOptionalBoundedList(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxLen &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function createdAtImmutable() {
+      return !('createdAt' in existing()) ||
+        ('createdAt' in incoming() && incoming().createdAt == existing().createdAt);
+    }
+
+    // ---------------------------------------------------------
+    // ENTITY VALIDATION BLUEPRINTS
+    // ---------------------------------------------------------
     function isValidMovie(data) {
-      return data.id is string &&
-             data.title is string && data.title.size() > 0 &&
-             data.videoUrl is string && data.videoUrl.size() > 0;
+      return data.keys().hasAll(['id', 'title', 'videoUrl']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'videoUrl', 'posterUrl', 'backdropUrl', 'logoUrl',
+          'trailerUrl', 'description', 'umusobanuzi', 'type', 'type_category',
+          'genres', 'language', 'year', 'rating', 'duration', 'quality',
+          'isFeatured', 'isTrending', 'isNew', 'isLive', 'isEnabled', 'isVerified',
+          'isHeroFeatured', 'status', 'access', 'posterStoragePath', 'streamType',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && isSafeUrl(data.videoUrl) &&
+        isOptionalSafeUrl(data, 'posterUrl') &&
+        isOptionalSafeUrl(data, 'backdropUrl') &&
+        isOptionalSafeUrl(data, 'logoUrl') &&
+        isOptionalSafeUrl(data, 'trailerUrl') &&
+        isOptionalString(data, 'description', 4000) &&
+        isOptionalString(data, 'umusobanuzi', 120) &&
+        isOptionalString(data, 'type', 40) &&
+        isOptionalString(data, 'type_category', 80) &&
+        isOptionalBoundedList(data, 'genres', 15) &&
+        isOptionalString(data, 'language', 60) &&
+        isOptionalNumberRange(data, 'year', 1888, 2100) &&
+        isOptionalNumberRange(data, 'rating', 0, 10) &&
+        isOptionalString(data, 'duration', 40) &&
+        isOptionalString(data, 'quality', 40) &&
+        isOptionalBool(data, 'isFeatured') &&
+        isOptionalBool(data, 'isTrending') &&
+        isOptionalBool(data, 'isNew') &&
+        isOptionalBool(data, 'isLive') &&
+        isOptionalBool(data, 'isEnabled') &&
+        isOptionalBool(data, 'isVerified') &&
+        isOptionalBool(data, 'isHeroFeatured') &&
+        isOptionalString(data, 'status', 30) &&
+        isOptionalString(data, 'access', 20) &&
+        isOptionalString(data, 'posterStoragePath', 500) &&
+        isOptionalString(data, 'streamType', 30) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
     }
 
-    // Helper to validate channel data schema
-    function isValidChannel(data) {
-      return data.id is string &&
-             data.name is string && data.name.size() > 0;
+    function isValidSeries(data) {
+      return data.keys().hasAll(['id', 'title', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'description', 'posterUrl', 'backdropUrl', 'genres',
+          'language', 'year', 'rating', 'isFeatured', 'isTrending', 'isNew',
+          'status', 'access', 'posterStoragePath', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.status in ['PUBLISHED', 'DRAFT', 'UNPUBLISHED'] &&
+        isOptionalString(data, 'description', 4000) &&
+        isOptionalSafeUrl(data, 'posterUrl') &&
+        isOptionalSafeUrl(data, 'backdropUrl') &&
+        isOptionalBoundedList(data, 'genres', 15) &&
+        isOptionalString(data, 'language', 60) &&
+        isOptionalNumberRange(data, 'year', 1888, 2100) &&
+        isOptionalNumberRange(data, 'rating', 0, 10) &&
+        isOptionalBool(data, 'isFeatured') &&
+        isOptionalBool(data, 'isTrending') &&
+        isOptionalBool(data, 'isNew') &&
+        isOptionalString(data, 'access', 20) &&
+        isOptionalString(data, 'posterStoragePath', 500) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
     }
 
-    // Public Agasobanuye Movies Collection
+    function isValidSeason(data) {
+      return data.keys().hasAll(['id', 'seriesId', 'seasonNumber', 'title', 'status']) &&
+        data.keys().hasOnly(['id', 'seriesId', 'seasonNumber', 'title', 'posterUrl', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && isValidId(data.seriesId) &&
+        data.seasonNumber is number && data.seasonNumber >= 0 && data.seasonNumber <= 200 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.status in ['PUBLISHED', 'DRAFT', 'UNPUBLISHED'] &&
+        isOptionalSafeUrl(data, 'posterUrl') &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidEpisode(data) {
+      return data.keys().hasAll(['id', 'seriesId', 'seasonId', 'episodeNumber', 'title', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'seriesId', 'seasonId', 'seasonNumber', 'episodeNumber', 'title',
+          'description', 'videoUrl', 'thumbnailUrl', 'duration', 'status', 'access',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && isValidId(data.seriesId) && isValidId(data.seasonId) &&
+        data.episodeNumber is number && data.episodeNumber >= 0 && data.episodeNumber <= 10000 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.status in ['PUBLISHED', 'DRAFT', 'UNPUBLISHED'] &&
+        isOptionalNumberRange(data, 'seasonNumber', 0, 200) &&
+        isOptionalString(data, 'description', 2000) &&
+        isOptionalSafeUrl(data, 'videoUrl') &&
+        isOptionalSafeUrl(data, 'thumbnailUrl') &&
+        isOptionalString(data, 'duration', 40) &&
+        isOptionalString(data, 'access', 20) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidTVChannel(data) {
+      return data.keys().hasAll(['id', 'name']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'logo', 'logoUrl', 'streamUrl', 'country', 'countryCode',
+          'category', 'mediaType', 'streamType', 'description', 'isLive',
+          'isFeatured', 'isVerified', 'isEnabled', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isOptionalSafeUrl(data, 'logo') &&
+        isOptionalSafeUrl(data, 'logoUrl') &&
+        isOptionalSafeUrl(data, 'streamUrl') &&
+        isOptionalString(data, 'country', 80) &&
+        isOptionalString(data, 'countryCode', 10) &&
+        isOptionalString(data, 'category', 80) &&
+        isOptionalString(data, 'mediaType', 30) &&
+        isOptionalString(data, 'streamType', 30) &&
+        isOptionalString(data, 'description', 2000) &&
+        isOptionalBool(data, 'isLive') &&
+        isOptionalBool(data, 'isFeatured') &&
+        isOptionalBool(data, 'isVerified') &&
+        isOptionalBool(data, 'isEnabled') &&
+        isOptionalString(data, 'status', 30) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidRadioStation(data) {
+      return data.keys().hasAll(['id', 'name', 'streamUrl', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'logo', 'streamUrl', 'country', 'frequency',
+          'category', 'isFeatured', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.streamUrl is string && data.streamUrl.size() >= 1 && isSafeUrl(data.streamUrl) &&
+        data.status in ['PUBLISHED', 'DRAFT'] &&
+        isOptionalSafeUrl(data, 'logo') &&
+        isOptionalString(data, 'country', 80) &&
+        isOptionalString(data, 'frequency', 40) &&
+        isOptionalString(data, 'category', 80) &&
+        isOptionalBool(data, 'isFeatured') &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'slug']) &&
+        data.keys().hasOnly(['id', 'name', 'slug', 'scope', 'icon', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 &&
+        isOptionalString(data, 'scope', 30) &&
+        isOptionalString(data, 'icon', 30) &&
+        isOptionalBool(data, 'isActive') &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidFootballEntity(data) {
+      return data.keys().hasAll(['id']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'name', 'competition', 'league', 'country', 'status',
+          'url', 'thumbnail', 'logo', 'homeTeam', 'awayTeam', 'score',
+          'matchDate', 'summary', 'isFeatured', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'title', 240) &&
+        isOptionalString(data, 'name', 160) &&
+        isOptionalString(data, 'competition', 120) &&
+        isOptionalString(data, 'league', 120) &&
+        isOptionalString(data, 'country', 80) &&
+        isOptionalString(data, 'status', 40) &&
+        isOptionalSafeUrl(data, 'url') &&
+        isOptionalSafeUrl(data, 'thumbnail') &&
+        isOptionalSafeUrl(data, 'logo') &&
+        isOptionalString(data, 'homeTeam', 120) &&
+        isOptionalString(data, 'awayTeam', 120) &&
+        isOptionalString(data, 'score', 40) &&
+        isOptionalString(data, 'matchDate', 64) &&
+        isOptionalString(data, 'summary', 2000) &&
+        isOptionalBool(data, 'isFeatured') &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    // Strict UserProfile validation: NO password, NO role, NO isAdmin, NO base64 photoURL
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'onboardingCompleted', 'accountStatus']) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'username', 'email', 'photoURL', 'photoStoragePath',
+          'preferredLanguage', 'contentLanguage', 'movieGenres', 'seriesGenres',
+          'favoriteTeams', 'favoriteTeamIds', 'favoriteLeagues', 'favoriteLeagueIds',
+          'favoriteTVChannels', 'favoriteRadioStations', 'newsInterests',
+          'dismissedRecommendationIds', 'onboardingCompleted', 'accountStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.onboardingCompleted is bool &&
+        data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+        isOptionalString(data, 'username', 40) &&
+        isOptionalString(data, 'email', 200) &&
+        isOptionalSafeUrl(data, 'photoURL') &&
+        isOptionalString(data, 'photoStoragePath', 500) &&
+        isOptionalString(data, 'preferredLanguage', 40) &&
+        isOptionalString(data, 'contentLanguage', 40) &&
+        isOptionalBoundedList(data, 'movieGenres', 25) &&
+        isOptionalBoundedList(data, 'seriesGenres', 25) &&
+        isOptionalBoundedList(data, 'favoriteTeams', 40) &&
+        isOptionalBoundedList(data, 'favoriteTeamIds', 40) &&
+        isOptionalBoundedList(data, 'favoriteLeagues', 25) &&
+        isOptionalBoundedList(data, 'favoriteLeagueIds', 25) &&
+        isOptionalBoundedList(data, 'favoriteTVChannels', 40) &&
+        isOptionalBoundedList(data, 'favoriteRadioStations', 40) &&
+        isOptionalBoundedList(data, 'newsInterests', 25) &&
+        isOptionalBoundedList(data, 'dismissedRecommendationIds', 60) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidSavedItem(data, uid, docId) {
+      return data.keys().hasAll(['itemId', 'uid', 'itemType', 'title']) &&
+        data.keys().hasOnly(['itemId', 'uid', 'itemType', 'title', 'subtitle', 'imageUrl', 'createdAt']) &&
+        isValidId(data.itemId) &&
+        data.itemId == docId &&
+        data.uid == uid &&
+        data.itemType in ['movie', 'series', 'team', 'league', 'channel', 'radio', 'news'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isOptionalString(data, 'subtitle', 200) &&
+        isOptionalSafeUrl(data, 'imageUrl') &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidHistoryEntry(data, uid, docId) {
+      return data.keys().hasAll(['contentId', 'uid', 'type', 'title', 'progressPercent']) &&
+        data.keys().hasOnly([
+          'contentId', 'uid', 'type', 'title', 'posterUrl', 'videoUrl',
+          'seriesId', 'seasonNumber', 'episodeNumber', 'currentTime', 'duration',
+          'progressPercent', 'lastWatched'
+        ]) &&
+        isValidId(data.contentId) &&
+        data.contentId == docId &&
+        data.uid == uid &&
+        data.type in ['movie', 'series', 'episode', 'channel'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        isOptionalSafeUrl(data, 'posterUrl') &&
+        isOptionalSafeUrl(data, 'videoUrl') &&
+        isOptionalString(data, 'seriesId', 128) &&
+        isOptionalNumberRange(data, 'seasonNumber', 0, 200) &&
+        isOptionalNumberRange(data, 'episodeNumber', 0, 10000) &&
+        isOptionalNumberRange(data, 'currentTime', 0, 864000) &&
+        isOptionalNumberRange(data, 'duration', 0, 864000) &&
+        isOptionalString(data, 'lastWatched', 64);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'title', 'message', 'isRead']) &&
+        data.keys().hasOnly(['id', 'uid', 'title', 'message', 'type', 'isRead', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        data.isRead is bool &&
+        isOptionalString(data, 'uid', 128) &&
+        isOptionalString(data, 'type', 40) &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'uid', 'contentId', 'reason', 'status']) &&
+        data.keys().hasOnly(['id', 'uid', 'contentId', 'reason', 'status', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.contentId is string && data.contentId.size() >= 1 && data.contentId.size() <= 128 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 1000 &&
+        data.status in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['id', 'uid', 'subject', 'message', 'status']) &&
+        data.keys().hasOnly(['id', 'uid', 'subject', 'message', 'status', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        data.status in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidAppSetting(data) {
+      return data.keys().hasAll(['id']) &&
+        data.keys().hasOnly(['id', 'siteName', 'siteTagline', 'announcement', 'featuredBannerId', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isOptionalString(data, 'siteName', 100) &&
+        isOptionalString(data, 'siteTagline', 200) &&
+        isOptionalString(data, 'announcement', 600) &&
+        isOptionalString(data, 'featuredBannerId', 128) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidAdminUser(data, adminUid) {
+      return data.keys().hasAll(['uid']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        data.uid == adminUid &&
+        isOptionalString(data, 'email', 200) &&
+        isOptionalString(data, 'grantedAt', 64);
+    }
+
+    // ---------------------------------------------------------
+    // 1. PUBLIC CATALOG COLLECTIONS (Strict published read; Admin write)
+    // ---------------------------------------------------------
+    match /Movies/{movieId} {
+      allow get: if isValidId(movieId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+      allow create: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == movieId;
+      allow update: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(movieId);
+    }
+
+    // Legacy compatibility alias (strict isEnabled == true for public reads)
     match /movies/{movieId} {
-      allow read: if true;
-      allow create: if isValidMovie(request.resource.data);
-      allow update: if isValidMovie(request.resource.data);
-      allow delete: if true;
+      allow get: if isValidId(movieId) && (existing().isEnabled == true || isAdmin());
+      allow list: if existing().isEnabled == true || isAdmin();
+      allow create: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == movieId;
+      allow update: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(movieId);
     }
 
-    // Curated TV Channels Collection
+    match /Series/{seriesId} {
+      allow get: if isValidId(seriesId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+      allow create: if isAdmin() && isValidId(seriesId) && isValidSeries(incoming()) && incoming().id == seriesId;
+      allow update: if isAdmin() && isValidId(seriesId) && isValidSeries(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(seriesId);
+    }
+
+    match /Seasons/{seasonId} {
+      allow get: if isValidId(seasonId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+      allow create: if isAdmin() && isValidId(seasonId) && isValidSeason(incoming()) && incoming().id == seasonId;
+      allow update: if isAdmin() && isValidId(seasonId) && isValidSeason(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(seasonId);
+    }
+
+    match /Episodes/{episodeId} {
+      allow get: if isValidId(episodeId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+      allow create: if isAdmin() && isValidId(episodeId) && isValidEpisode(incoming()) && incoming().id == episodeId;
+      allow update: if isAdmin() && isValidId(episodeId) && isValidEpisode(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(episodeId);
+    }
+
+    match /TVChannels/{channelId} {
+      allow get: if isValidId(channelId) && (existing().status in ['PUBLISHED', 'ONLINE'] || isAdmin());
+      allow list: if existing().status in ['PUBLISHED', 'ONLINE'] || isAdmin();
+      allow create: if isAdmin() && isValidId(channelId) && isValidTVChannel(incoming()) && incoming().id == channelId;
+      allow update: if isAdmin() && isValidId(channelId) && isValidTVChannel(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(channelId);
+    }
+
+    // Legacy compatibility alias (strict isEnabled == true for public reads)
     match /channels/{channelId} {
-      allow read: if true;
-      allow create: if isValidChannel(request.resource.data);
-      allow update: if isValidChannel(request.resource.data);
-      allow delete: if true;
+      allow get: if isValidId(channelId) && (existing().isEnabled == true || isAdmin());
+      allow list: if existing().isEnabled == true || isAdmin();
+      allow create: if isAdmin() && isValidId(channelId) && isValidTVChannel(incoming()) && incoming().id == channelId;
+      allow update: if isAdmin() && isValidId(channelId) && isValidTVChannel(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(channelId);
     }
 
-    // Test connection endpoint
-    match /test/{docId} {
-      allow read, write: if true;
+    match /RadioStations/{stationId} {
+      allow get: if isValidId(stationId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+      allow create: if isAdmin() && isValidId(stationId) && isValidRadioStation(incoming()) && incoming().id == stationId;
+      allow update: if isAdmin() && isValidId(stationId) && isValidRadioStation(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(stationId);
+    }
+
+    match /Categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == categoryId;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /FootballMatches/{matchId} {
+      allow get: if isValidId(matchId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(matchId) && isValidFootballEntity(incoming()) && incoming().id == matchId;
+      allow update: if isAdmin() && isValidId(matchId) && isValidFootballEntity(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(matchId);
+    }
+
+    match /FootballLeagues/{leagueId} {
+      allow get: if isValidId(leagueId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(leagueId) && isValidFootballEntity(incoming()) && incoming().id == leagueId;
+      allow update: if isAdmin() && isValidId(leagueId) && isValidFootballEntity(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(leagueId);
+    }
+
+    match /FootballTeams/{teamId} {
+      allow get: if isValidId(teamId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(teamId) && isValidFootballEntity(incoming()) && incoming().id == teamId;
+      allow update: if isAdmin() && isValidId(teamId) && isValidFootballEntity(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(teamId);
+    }
+
+    match /FootballVideos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(videoId) && isValidFootballEntity(incoming()) && incoming().id == videoId;
+      allow update: if isAdmin() && isValidId(videoId) && isValidFootballEntity(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(videoId);
+    }
+
+    match /FootballNews/{newsId} {
+      allow get: if isValidId(newsId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(newsId) && isValidFootballEntity(incoming()) && incoming().id == newsId;
+      allow update: if isAdmin() && isValidId(newsId) && isValidFootballEntity(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(newsId);
+    }
+
+    // ---------------------------------------------------------
+    // 2. PRIVATE USER PROFILES & PERSONALIZATION SUBCOLLECTIONS
+    //    (Single source of truth — users can only access their own data)
+    // ---------------------------------------------------------
+    match /Users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().accountStatus == 'ACTIVE';
+      allow update: if isValidId(uid) && isValidUserProfile(incoming(), uid) && createdAtImmutable() && (
+        isAdmin() || (
+          isOwner(uid) &&
+          incoming().uid == existing().uid &&
+          incoming().accountStatus == existing().accountStatus &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'username', 'photoURL', 'photoStoragePath',
+            'preferredLanguage', 'contentLanguage', 'movieGenres', 'seriesGenres',
+            'favoriteTeams', 'favoriteTeamIds', 'favoriteLeagues', 'favoriteLeagueIds',
+            'favoriteTVChannels', 'favoriteRadioStations', 'newsInterests',
+            'dismissedRecommendationIds', 'onboardingCompleted', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+
+      match /Watchlist/{itemId} {
+        allow get: if isValidId(uid) && isValidId(itemId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(itemId) && isOwner(uid) && isValidSavedItem(incoming(), uid, itemId);
+        allow update: if isValidId(uid) && isValidId(itemId) && isOwner(uid) && isValidSavedItem(incoming(), uid, itemId) && incoming().uid == existing().uid && incoming().itemId == existing().itemId && createdAtImmutable();
+        allow delete: if isValidId(uid) && isValidId(itemId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /Favorites/{itemId} {
+        allow get: if isValidId(uid) && isValidId(itemId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(itemId) && isOwner(uid) && isValidSavedItem(incoming(), uid, itemId);
+        allow update: if isValidId(uid) && isValidId(itemId) && isOwner(uid) && isValidSavedItem(incoming(), uid, itemId) && incoming().uid == existing().uid && incoming().itemId == existing().itemId && createdAtImmutable();
+        allow delete: if isValidId(uid) && isValidId(itemId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /ViewingHistory/{contentId} {
+        allow get: if isValidId(uid) && isValidId(contentId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(contentId) && isOwner(uid) && isValidHistoryEntry(incoming(), uid, contentId);
+        allow update: if isValidId(uid) && isValidId(contentId) && isOwner(uid) && isValidHistoryEntry(incoming(), uid, contentId) && incoming().uid == existing().uid && incoming().contentId == existing().contentId;
+        allow delete: if isValidId(uid) && isValidId(contentId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /Notifications/{notifId} {
+        allow get: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(notifId) && isAdmin() && isValidNotification(incoming()) && incoming().id == notifId;
+        allow update: if isValidId(uid) && isValidId(notifId) && isValidNotification(incoming()) && (
+          isAdmin() || (
+            isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+        allow delete: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // Unused top-level duplicate collections locked down so /Users/{uid}/... is the single source of truth
+    match /Watchlists/{entryId} {
+      allow read, write: if false;
+    }
+
+    match /Favorites/{entryId} {
+      allow read, write: if false;
+    }
+
+    match /ViewingHistory/{entryId} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // 3. NOTIFICATIONS, SETTINGS, ADMIN REGISTRY, REPORTS, FEEDBACK
+    // ---------------------------------------------------------
+    // Public read restricted strictly to global broadcasts without a targeted uid
+    match /Notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        !('uid' in existing()) || existing().uid == '' ||
+        (isSignedIn() && existing().uid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if !('uid' in existing()) || existing().uid == '' ||
+        (isSignedIn() && existing().uid == request.auth.uid) ||
+        isAdmin();
+      allow create: if isAdmin() && isValidId(notifId) && isValidNotification(incoming()) && incoming().id == notifId;
+      allow update: if isAdmin() && isValidId(notifId) && isValidNotification(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+
+    match /AppSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(settingId) && isValidAppSetting(incoming()) && incoming().id == settingId;
+      allow update: if isAdmin() && isValidId(settingId) && isValidAppSetting(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Only verified admins can read/write AdminUsers — zero self-promotion
+    match /AdminUsers/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(adminUid) && isValidAdminUser(incoming(), adminUid);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    match /ContentReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() && isValidReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'OPEN';
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        createdAtImmutable();
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /UserFeedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(feedbackId) && isSignedIn() && isValidFeedback(incoming()) &&
+        incoming().id == feedbackId &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'OPEN';
+      allow update: if isValidId(feedbackId) && isAdmin() && isValidFeedback(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        createdAtImmutable();
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // Read-only connection probe doc (no public writes)
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
     }
   }
 }

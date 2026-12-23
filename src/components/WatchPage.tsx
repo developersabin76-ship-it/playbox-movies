@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PlayBoxLoader } from './PlayBoxLoader';
 import { HLSPlayer } from './HLSPlayer';
 import { TvChannel } from '../types';
 import {
@@ -164,13 +165,10 @@ export const WatchPage: React.FC<WatchPageProps> = ({
           <div className="relative rounded-3xl overflow-hidden border border-slate-800 bg-black aspect-video shadow-2xl">
             {/* Fallback & Loading Overlay for Securing Provider Stream Feed */}
             {isSecuringFeed && (
-              <div className="absolute inset-0 z-30 bg-slate-950/95 backdrop-blur-lg flex flex-col items-center justify-center p-6 text-center">
-                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mb-4 relative">
-                  <span className="w-10 h-10 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-                  <Radio className="w-5 h-5 text-amber-400 absolute animate-pulse" />
-                </div>
-                <h3 className="text-base font-black text-amber-400 uppercase tracking-widest mb-1">
-                  Securing Provider Stream Feed...
+              <div className="absolute inset-0 z-30 bg-black/95 flex flex-col items-center justify-center p-6 text-center gap-3">
+                <PlayBoxLoader label="Securing provider stream feed..." />
+                <h3 className="text-sm font-bold text-cyan-300 tracking-wide">
+                  Connecting {channel.provider ? channel.provider.toUpperCase() : 'Stream'}
                 </h3>
                 <p className="text-xs text-slate-300 max-w-sm font-mono">
                   Authenticating {channel.provider ? channel.provider.toUpperCase() : 'DECODER'} Satellite Handshake & Encrypted Portal

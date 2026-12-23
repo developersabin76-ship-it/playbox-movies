@@ -12,6 +12,15 @@ import {
 } from 'lucide-react';
 import { MediaItem, TvChannel } from '../types';
 import { MediaCard } from './MediaCard';
+import {
+  fetchTrendingMovies,
+  getTmdbBackdropUrl,
+  getTmdbPosterUrl,
+  getTmdbTitle,
+  getTmdbYear,
+  NO_BACKDROP_PLACEHOLDER,
+  NO_POSTER_PLACEHOLDER
+} from '../services/tmdbService';
 
 interface RebaMovieHomeProps {
   movies: MediaItem[];
@@ -26,63 +35,24 @@ interface RebaMovieHomeProps {
   watchlist: string[];
 }
 
-// Curated default hero items for smooth 3-second carousel transition
-const DEFAULT_HERO_MOVIES: MediaItem[] = [
-  {
-    id: 'hero_lucky_strike',
-    title: 'LUCKY STRIKE',
-    type: 'movie',
-    duration: '01:43:10',
-    genres: ['Action', 'Drama', 'Thriller'],
-    releaseYear: 2026,
-    director: 'Sikov',
-    rating: 9.6,
-    description: 'A wounded American soldier is trapped behind German lines during the Battle of the Bulge.',
-    posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80',
-    backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    isRwandan: true,
-    isAfrican: true,
-    isAgasobanuye: true
-  },
-  {
-    id: 'hero_the_beekeeper',
-    title: 'THE BEEKEEPER',
-    type: 'movie',
-    duration: '01:45:00',
-    genres: ['Action', 'Thriller'],
-    releaseYear: 2025,
-    director: 'Rocky Kimomo',
-    rating: 9.8,
-    description: 'One mans brutal campaign for vengeance takes on national stakes after he is revealed to be a former operative.',
-    posterUrl: 'https://images.unsplash.com/photo-1574267432553-4b4628081c31?auto=format&fit=crop&w=1200&q=80',
-    backdropUrl: 'https://images.unsplash.com/photo-1574267432553-4b4628081c31?auto=format&fit=crop&w=1600&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    isRwandan: true,
-    isAfrican: true,
-    isAgasobanuye: true
-  },
-  {
-    id: 'hero_dune_prophecy',
-    title: 'DUNE PROPHECY',
-    type: 'series',
-    duration: '00:58:30',
-    genres: ['Sci-Fi', 'Drama', 'Adventure'],
-    releaseYear: 2026,
-    director: 'Junior Giti',
-    rating: 9.7,
-    description: 'Set 10,000 years before the ascension of Paul Atreides, two Harkonnen sisters combat forces that threaten the future of humankind.',
-    posterUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
-    backdropUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-    isRwandan: true,
-    isAfrican: true,
-    isAgasobanuye: true
-  }
-];
+const EMPTY_HERO_FALLBACK: MediaItem = {
+  id: 'tmdb_loading',
+  title: 'Loading Featured Movies',
+  type: 'movie',
+  duration: '02:00:00',
+  genres: ['Trending'],
+  releaseYear: 2026,
+  director: 'TMDB',
+  rating: 9.0,
+  description: 'Fetching trending releases with official TMDB images.',
+  posterUrl: NO_POSTER_PLACEHOLDER,
+  backdropUrl: NO_BACKDROP_PLACEHOLDER,
+  videoUrl: '',
+  streamUrl: '',
+  isRwandan: false,
+  isAfrican: false,
+  isAgasobanuye: false
+};
 
 export const RebaMovieHome: React.FC<RebaMovieHomeProps> = ({
   movies = [],
@@ -96,14 +66,47 @@ export const RebaMovieHome: React.FC<RebaMovieHomeProps> = ({
   onToggleWatchlist,
   watchlist = []
 }) => {
-  // Combine custom uploaded movies and curated list for the top 3-second carousel
+  const [tmdbHeroItems, setTmdbHeroItems] = useState<MediaItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchTrendingMovies(1)
+      .then((res) => {
+        if (!active || !res.results?.length) return;
+        const mapped: MediaItem[] = res.results.slice(0, 5).map((item) => ({
+          id: `tmdb_${item.id}`,
+          title: getTmdbTitle(item),
+          type: 'movie',
+          duration: 'HD',
+          genres: ['Trending'],
+          releaseYear: Number(getTmdbYear(item)) || 2026,
+          director: 'TMDB',
+          rating: item.vote_average ? Number(item.vote_average.toFixed(1)) : 8.5,
+          description: item.overview || '',
+          posterUrl: getTmdbPosterUrl(item.poster_path, 'w500'),
+          backdropUrl: getTmdbBackdropUrl(item.backdrop_path, 'original'),
+          videoUrl: '',
+          streamUrl: '',
+          isRwandan: false,
+          isAfrican: false,
+          isAgasobanuye: false
+        }));
+        setTmdbHeroItems(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Combine custom uploaded movies and live TMDB trending list
   const heroMoviesList = React.useMemo(() => {
     const uploadedHeroItems = movies.filter((m) => (m as any).isHeroFeatured !== false);
     if (uploadedHeroItems.length > 0) {
-      return [...uploadedHeroItems, ...DEFAULT_HERO_MOVIES];
+      return [...uploadedHeroItems, ...tmdbHeroItems];
     }
-    return DEFAULT_HERO_MOVIES;
-  }, [movies]);
+    return tmdbHeroItems.length > 0 ? tmdbHeroItems : [EMPTY_HERO_FALLBACK];
+  }, [movies, tmdbHeroItems]);
 
   const [heroIndex, setHeroIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -121,7 +124,7 @@ export const RebaMovieHome: React.FC<RebaMovieHomeProps> = ({
     return () => clearInterval(timer);
   }, [isPaused, heroMoviesList.length]);
 
-  const currentHero = heroMoviesList[heroIndex] || DEFAULT_HERO_MOVIES[0];
+  const currentHero = heroMoviesList[heroIndex] || EMPTY_HERO_FALLBACK;
   const isCurrentHeroInWatchlist = watchlist.includes(currentHero.id);
 
   // Quick navigation handlers

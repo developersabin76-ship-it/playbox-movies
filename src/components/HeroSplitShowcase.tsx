@@ -1,6 +1,15 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Play } from 'lucide-react';
 import { MovieItem, SeriesItem } from '../types';
+import {
+  fetchTrendingMovies,
+  fetchPopularTvShows,
+  getTmdbPosterUrl,
+  getTmdbBackdropUrl,
+  getTmdbTitle,
+  NO_POSTER_PLACEHOLDER,
+  NO_BACKDROP_PLACEHOLDER
+} from '../services/tmdbService';
 
 interface HeroSplitShowcaseProps {
   onSelectMovie?: (movie: MovieItem) => void;
@@ -15,72 +24,65 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
   movies = [],
   series = []
 }) => {
-  // 5 Vertical Movie Posters matching the screenshot
-  const showcaseMovies = [
-    {
-      id: 'showcase-1',
-      title: 'Agasobanuye',
-      subtitle: 'Action / Fast Mission',
-      poster: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=350&q=80',
-      tag: 'Agasobanuye'
-    },
-    {
-      id: 'showcase-2',
-      title: 'Suitian Ramine',
-      subtitle: 'Mystery / Hitman Shadow',
-      poster: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=350&q=80',
-      tag: 'Suitian Ramine'
-    },
-    {
-      id: 'showcase-3',
-      title: 'Comedy',
-      subtitle: 'Comedy / Laugh Out Loud',
-      poster: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=350&q=80',
-      tag: 'Comedy'
-    },
-    {
-      id: 'showcase-4',
-      title: 'Agasobanuye',
-      subtitle: 'Action Squad Mission',
-      poster: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=350&q=80',
-      tag: 'Agasobanuye'
-    },
-    {
-      id: 'showcase-5',
-      title: 'Monda',
-      subtitle: 'Adventure Kingdom',
-      poster: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=350&q=80',
-      tag: 'Monda'
-    }
-  ];
+  const [tmdbMovies, setTmdbMovies] = useState<{ id: string; title: string; poster: string; tag: string }[]>([]);
+  const [tmdbShows, setTmdbShows] = useState<{ id: string; title: string; episodesCount: number; image: string }[]>([]);
 
-  // 4 TV Series Episodes matching the screenshot
-  const showcaseTvShows = [
-    {
-      id: 'showcase-tv-1',
-      title: 'Drama Series',
-      episodesCount: 26,
-      image: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=500&q=80'
-    },
-    {
-      id: 'showcase-tv-2',
-      title: 'Drama Series',
-      episodesCount: 26,
-      image: 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&w=500&q=80'
-    },
-    {
-      id: 'showcase-tv-3',
-      title: 'Drama Series',
-      episodesCount: 24,
-      image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80'
-    },
-    {
-      id: 'showcase-tv-4',
-      title: 'Drama Series',
-      episodesCount: 25,
-      image: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=500&q=80'
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    fetchTrendingMovies(1)
+      .then((res) => {
+        if (!active || !res.results?.length) return;
+        setTmdbMovies(
+          res.results.slice(0, 5).map((item) => ({
+            id: `tmdb-m-${item.id}`,
+            title: getTmdbTitle(item),
+            poster: getTmdbPosterUrl(item.poster_path, 'w500'),
+            tag: getTmdbTitle(item)
+          }))
+        );
+      })
+      .catch(() => {});
+
+    fetchPopularTvShows(1)
+      .then((res) => {
+        if (!active || !res.results?.length) return;
+        setTmdbShows(
+          res.results.slice(0, 4).map((item) => ({
+            id: `tmdb-tv-${item.id}`,
+            title: getTmdbTitle(item),
+            episodesCount: item.vote_count ? Math.min(99, Math.max(8, Math.round(item.vote_average ? item.vote_average * 3 : 12))) : 12,
+            image: item.backdrop_path
+              ? getTmdbBackdropUrl(item.backdrop_path, 'w780')
+              : getTmdbPosterUrl(item.poster_path, 'w500')
+          }))
+        );
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showcaseMovies =
+    tmdbMovies.length > 0
+      ? tmdbMovies
+      : movies.slice(0, 5).map((m) => ({
+          id: m.id,
+          title: m.title,
+          poster: m.posterUrl || NO_POSTER_PLACEHOLDER,
+          tag: m.title
+        }));
+
+  const showcaseTvShows =
+    tmdbShows.length > 0
+      ? tmdbShows
+      : series.slice(0, 4).map((s) => ({
+          id: s.id,
+          title: s.title,
+          episodesCount: s.totalEpisodesCount || s.seasonsCount || 1,
+          image: s.backdropUrl || s.posterUrl || NO_BACKDROP_PLACEHOLDER
+        }));
 
   const handleMovieClick = (index: number) => {
     if (movies.length > index && onSelectMovie) {

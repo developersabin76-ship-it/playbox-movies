@@ -33,9 +33,13 @@ import {
   Globe,
   Smartphone,
   MapPin,
-  Briefcase
+  Briefcase,
+  Database
 } from 'lucide-react';
 import { AdminSecuritySection } from './AdminSecuritySection';
+import { FirebaseAdminPanel } from './FirebaseAdminPanel';
+import { PlayBoxLogo } from './PlayBoxLogo';
+import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from '../services/tmdbService';
 import {
   MovieItem,
   SeriesItem,
@@ -96,7 +100,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRefreshData,
   onExitAdmin
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'tmdb' | 'developer' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('developer');
+  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
 
   // Filter state for movies list
   const [movieFilterQuery, setMovieFilterQuery] = useState('');
@@ -297,16 +301,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       
       {/* Top Admin Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 rounded-3xl bg-slate-900/90 border border-blue-900/40 shadow-2xl">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-400 to-blue-600 p-0.5 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-            <div className="w-full h-full bg-[#080d1a] rounded-[14px] flex items-center justify-center">
-              <Shield className="w-6 h-6 text-cyan-400" />
-            </div>
-          </div>
-
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-wide flex items-center gap-2">
-              LIONEL STREAM CONTROL PANEL
+        <div className="flex items-center gap-4">
+          <PlayBoxLogo size="md" idSuffix="admin" />
+          <div className="border-l border-white/10 pl-4">
+            <h1 className="text-base sm:text-lg font-black text-white tracking-wide flex items-center gap-2">
+              ADMIN CONTROL PANEL
             </h1>
             <p className="text-xs text-slate-400">
               Master management suite for Movies, TV Series, Seasons, Episodes, Live TV & Payments
@@ -326,6 +325,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Navigation Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-800 pb-2">
         {[
+          { id: 'firebase_cms', label: 'Firebase CMS', icon: Database, highlight: true },
           { id: 'developer', label: 'Developer Portal & Social Hub', icon: Code2, highlight: true },
           { id: 'tmdb', label: 'TMDB Movies & Stream Links', icon: Sparkles, highlight: true },
           { id: 'security', label: 'Security & Database Architecture', icon: ShieldCheck, highlight: true },
@@ -664,6 +664,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* ==========================================
+          TAB: FIREBASE CMS (FIRESTORE + STORAGE + ADMINS)
+          ========================================== */}
+      {activeTab === 'firebase_cms' && <FirebaseAdminPanel />}
+
+      {/* ==========================================
           TAB: SECURITY & DATABASE ARCHITECTURE (PRODUCTION HARDENED)
           ========================================== */}
       {activeTab === 'security' && <AdminSecuritySection />}
@@ -722,8 +727,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     slug: `new-series-${Date.now()}`,
                     title: 'New TV Series',
                     description: '',
-                    posterUrl: 'https://images.unsplash.com/photo-1578849278619-e73505e9610f?auto=format&fit=crop&w=800&q=80',
-                    backdropUrl: 'https://images.unsplash.com/photo-1578849278619-e73505e9610f?auto=format&fit=crop&w=1600&q=80',
+                    posterUrl: NO_POSTER_PLACEHOLDER,
+                    backdropUrl: NO_BACKDROP_PLACEHOLDER,
                     year: new Date().getFullYear(),
                     genres: ['Action', 'Agasobanuye'],
                     language: 'Kinyarwanda',
@@ -772,9 +777,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     slug: `new-movie-${Date.now()}`,
                     title: 'New Movie',
                     description: '',
-                    posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-                    backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80',
-                    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                    posterUrl: NO_POSTER_PLACEHOLDER,
+                    backdropUrl: NO_BACKDROP_PLACEHOLDER,
+                    videoUrl: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
                     downloadEnabled: true,
                     year: new Date().getFullYear(),
                     duration: '01:45:00',
@@ -859,8 +864,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   slug: `new-series-${Date.now()}`,
                   title: 'New Series Title',
                   description: '',
-                  posterUrl: 'https://images.unsplash.com/photo-1578849278619-e73505e9610f?auto=format&fit=crop&w=800&q=80',
-                  backdropUrl: 'https://images.unsplash.com/photo-1578849278619-e73505e9610f?auto=format&fit=crop&w=1600&q=80',
+                  posterUrl: NO_POSTER_PLACEHOLDER,
+                  backdropUrl: NO_BACKDROP_PLACEHOLDER,
                   year: new Date().getFullYear(),
                   genres: ['Action', 'Agasobanuye'],
                   language: 'Kinyarwanda',
@@ -1053,7 +1058,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         title: `Episode ${nextEpNum}: Chapter Title`,
                         description: `Episode synopsis and translation details.`,
                         thumbnailUrl: activeSeries.backdropUrl || activeSeries.posterUrl,
-                        videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                        videoUrl: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
                         duration: '45m',
                         access: 'FREE',
                         downloadEnabled: true,
@@ -1164,9 +1169,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     slug: `movie-${Date.now()}`,
                     title: 'New Movie',
                     description: '',
-                    posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-                    backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80',
-                    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                    posterUrl: NO_POSTER_PLACEHOLDER,
+                    backdropUrl: NO_BACKDROP_PLACEHOLDER,
+                    videoUrl: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
                     downloadEnabled: true,
                     year: new Date().getFullYear(),
                     duration: '01:45:00',
@@ -1206,57 +1211,83 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {movies
-              .filter((m) => {
-                if (!movieFilterQuery.trim()) return true;
-                const q = movieFilterQuery.toLowerCase();
-                return (
-                  m.title.toLowerCase().includes(q) ||
-                  (m.director && m.director.toLowerCase().includes(q)) ||
-                  (m.genres && m.genres.some((g) => g.toLowerCase().includes(q)))
-                );
-              })
-              .map((m) => (
-              <div
-                key={m.id}
-                className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between gap-3 shadow-lg"
+          {movies.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-slate-900/70 border border-slate-800 text-center space-y-3">
+              <Film className="w-8 h-8 text-slate-600 mx-auto" />
+              <h3 className="text-sm font-bold text-white">No movies in your library yet</h3>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                All sample movies have been removed. Use Search TMDB Movies to import real movies with official TMDB images, or click + Add Movie.
+              </p>
+              <button
+                onClick={() => setActiveTab('tmdb')}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
               >
-                <div className="flex gap-3">
-                  <img src={m.posterUrl} alt={m.title} className="w-14 h-20 rounded-xl object-cover shrink-0" />
-                  <div className="flex-1 overflow-hidden">
-                    <h3 className="text-xs font-black text-white truncate">{m.title}</h3>
-                    <p className="text-[10px] text-slate-400 font-mono mt-0.5">{m.year} • {m.duration}</p>
-                    <span className="text-[10px] text-cyan-300 font-semibold block mt-1">
-                      Umusobanuzi: {m.director || 'N/A'}
-                    </span>
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-600/20 text-blue-300 border border-blue-500/30 inline-block mt-1">
-                      {m.access}
-                    </span>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Browse & Import from TMDB</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {movies
+                .filter((m) => {
+                  if (!movieFilterQuery.trim()) return true;
+                  const q = movieFilterQuery.toLowerCase();
+                  return (
+                    m.title.toLowerCase().includes(q) ||
+                    (m.director && m.director.toLowerCase().includes(q)) ||
+                    (m.genres && m.genres.some((g) => g.toLowerCase().includes(q)))
+                  );
+                })
+                .map((m) => (
+                <div
+                  key={m.id}
+                  className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between gap-3 shadow-lg"
+                >
+                  <div className="flex gap-3">
+                    <img
+                      src={m.posterUrl || NO_POSTER_PLACEHOLDER}
+                      alt={m.title}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = NO_POSTER_PLACEHOLDER;
+                      }}
+                      className="w-14 h-20 rounded-xl object-cover shrink-0"
+                    />
+                    <div className="flex-1 overflow-hidden">
+                      <h3 className="text-xs font-black text-white truncate">{m.title}</h3>
+                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">{m.year} • {m.duration}</p>
+                      <span className="text-[10px] text-cyan-300 font-semibold block mt-1">
+                        Umusobanuzi: {m.director || 'N/A'}
+                      </span>
+                      <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-600/20 text-blue-300 border border-blue-500/30 inline-block mt-1">
+                        {m.access}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                    <button
+                      onClick={() => {
+                        setEditingMovie(m);
+                        setIsMovieModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <Edit2 className="w-3 h-3" /> Edit
+                    </button>
+
+                    <button
+                      onClick={() => handleDeleteMovie(m.id)}
+                      className="px-3 py-1.5 rounded-lg bg-red-950/60 text-red-400 hover:text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3 h-3" /> Delete
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                  <button
-                    onClick={() => {
-                      setEditingMovie(m);
-                      setIsMovieModalOpen(true);
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold flex items-center gap-1"
-                  >
-                    <Edit2 className="w-3 h-3" /> Edit
-                  </button>
-
-                  <button
-                    onClick={() => handleDeleteMovie(m.id)}
-                    className="px-3 py-1.5 rounded-lg bg-red-950/60 text-red-400 hover:text-white text-xs font-bold flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3 h-3" /> Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

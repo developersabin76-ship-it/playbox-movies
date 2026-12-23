@@ -1,286 +1,431 @@
 /**
- * Client Service for Football Fixtures & Live Scores
- * Supports football-data.org (with 5-min localStorage caching & X-Auth-Token proxy)
- * and RapidAPI Live Football Data endpoints.
+ * Centralized Frontend Football API Service (AgasoBanuye Football Portal).
+ * All requests go strictly through secure backend /api/football/* routes.
+ * Zero API keys or tokens are stored or sent from the browser.
  */
 
+export type FootballMatchStatus = 'LIVE' | 'UPCOMING' | 'FINISHED' | 'POSTPONED' | 'CANCELLED';
+
 export interface FootballTeam {
-  id?: number;
+  id: string | number;
   name: string;
+  shortName?: string;
   fullName?: string;
   tla?: string;
   score?: number;
   logo: string;
+  country?: string;
+  founded?: number;
+  venue?: string;
 }
 
 export interface FootballMatchItem {
-  id: string | number;
-  leagueId?: number;
+  id: string;
+  externalId?: string | number;
+  provider?: string;
+  leagueId?: string | number;
+  leagueCode?: string;
   leagueName: string;
+  leagueLogo?: string;
   leagueEmblem?: string;
-  areaName?: string;
-  time: string;
+  country?: string;
+  round?: string;
+  venue?: string;
   utcDate?: string;
+  kickoffTimestamp?: number;
+  timeLabel?: string;
+  time: string;
   apiStatus?: string;
-  status: 'LIVE' | 'UPCOMING' | 'FINISHED';
+  rawStatus?: string;
+  status: FootballMatchStatus;
   minute?: string;
   home: FootballTeam;
   away: FootballTeam;
   scoreStr?: string;
-  streamUrl: string;
-  commentaryLanguage: string;
-  serverCount: number;
-  provider?: string;
+  streamUrl?: string;
+  commentaryLanguage?: string;
+  serverCount?: number;
 }
 
 export interface FootballLeagueItem {
-  id: number;
+  id: string | number;
+  code?: string;
+  apiSportsId?: number;
+  rabbitId?: number;
   name: string;
-  localizedName?: string;
+  country?: string;
+  logo?: string;
   ccode?: string;
+  featured?: boolean;
 }
 
 export interface StandingRow {
-  name: string;
-  shortName: string;
-  id: number;
+  position?: number;
   rank?: number;
+  teamId?: string | number;
+  id?: number;
+  teamName?: string;
+  name: string;
+  shortName?: string;
+  tla?: string;
+  logo?: string;
   played?: number;
+  won?: number;
   wins?: number;
+  draw?: number;
   draws?: number;
+  lost?: number;
   losses?: number;
+  goalsFor?: number;
   scoresFor?: number;
+  goalsAgainst?: number;
   scoresAgainst?: number;
+  goalDifference?: number;
   goalConDiff?: number;
+  points?: number;
   pts?: number;
-  idx?: number;
+  form?: string | null;
+  qualColor?: string;
 }
 
-const FOOTBALL_DATA_TOKEN = '0a8279e74c4a4d01a10a2f4ab9c0924a';
-const FOOTBALL_DATA_CACHE_KEY = 'lionel_football_data_org_cache_v1';
-const FOOTBALL_DATA_CACHE_TTL_MS = 5 * 60 * 1000; // Strictly cache for 5 minutes (10 req/min free limit)
+export interface FootballVideoItem {
+  id: string;
+  title: string;
+  competition: string;
+  homeTeam?: string;
+  awayTeam?: string;
+  thumbnail: string;
+  embedUrl?: string;
+  pageUrl?: string;
+  publishedAt: string;
+  duration?: string;
+  clipTitle?: string;
+  source: string;
+}
 
-// Client-side quick cache to preserve speed and stay within rate limits
-let cachedLive: { data: FootballMatchItem[]; timestamp: number } | null = null;
-const LIVE_CLIENT_TTL = 5 * 60 * 1000; // 5 minutes
+export interface FootballNewsArticle {
+  id: string;
+  title: string;
+  summary: string;
+  source: string;
+  imageUrl?: string;
+  url: string;
+  publishedAt: string;
+}
 
-/**
- * Fetch football fixtures and live scores from football-data.org API
- * Uses backend proxy (/api/football/football-data) with 5-minute localStorage caching
- * and CORS proxy fallback if needed.
- */
-export async function fetchFootballDataOrgMatches(forceRefresh = false): Promise<{
-  matches: FootballMatchItem[];
-  fromCache: boolean;
-  cachedAt: number;
-  isFallback: boolean;
-}> {
-  // 1. Check 5-minute localStorage cache first
+export interface FootballProviderHealth {
+  id: string;
+  name: string;
+  configured: boolean;
+  available: boolean;
+  lastError?: string;
+  note?: string;
+}
+
+export interface FootballMatchEvent {
+  minute: string;
+  teamSide: 'home' | 'away' | 'unknown';
+  teamName?: string;
+  player: string;
+  assist?: string;
+  type: string;
+  detail?: string;
+}
+
+export interface FootballMatchStat {
+  label: string;
+  homeValue: string | number;
+  awayValue: string | number;
+}
+
+export interface FootballLineup {
+  teamName: string;
+  teamLogo?: string;
+  formation?: string;
+  coach?: string;
+  startXI: Array<{ number?: number; name: string; pos?: string }>;
+  substitutes: Array<{ number?: number; name: string; pos?: string }>;
+}
+
+export interface FootballMatchDetails {
+  match: FootballMatchItem;
+  events: FootballMatchEvent[];
+  statistics: FootballMatchStat[];
+  lineups: FootballLineup[];
+  h2h: FootballMatchItem[];
+  commentary: Array<{ minute: string; text: string }>;
+  standings: StandingRow[];
+  sourcesUsed: string[];
+  unavailableSections: string[];
+}
+
+export interface FootballOverviewData {
+  live: FootballMatchItem[];
+  upcoming: FootballMatchItem[];
+  results: FootballMatchItem[];
+  leagues: FootballLeagueItem[];
+  standings: { code: string; name: string; rows: StandingRow[] };
+  videos: FootballVideoItem[];
+  news: { configured: boolean; articles: FootballNewsArticle[]; message?: string };
+  providers: FootballProviderHealth[];
+  updatedAt: number;
+}
+
+function normalizeClientMatch(m: any): FootballMatchItem {
+  return {
+    ...m,
+    id: String(m.id ?? ''),
+    time: m.timeLabel || m.time || 'TBD',
+    timeLabel: m.timeLabel || m.time || 'TBD',
+    leagueLogo: m.leagueLogo || m.leagueEmblem,
+    leagueEmblem: m.leagueEmblem || m.leagueLogo,
+    home: {
+      id: m.home?.id ?? 'home',
+      name: m.home?.name || 'Home',
+      shortName: m.home?.shortName,
+      tla: m.home?.tla,
+      score: typeof m.home?.score === 'number' && m.home.score >= 0 ? m.home.score : undefined,
+      logo: m.home?.logo || '',
+    },
+    away: {
+      id: m.away?.id ?? 'away',
+      name: m.away?.name || 'Away',
+      shortName: m.away?.shortName,
+      tla: m.away?.tla,
+      score: typeof m.away?.score === 'number' && m.away.score >= 0 ? m.away.score : undefined,
+      logo: m.away?.logo || '',
+    },
+  };
+}
+
+function normalizeClientStanding(r: any, idx: number): StandingRow {
+  return {
+    position: r.position ?? r.rank ?? idx + 1,
+    rank: r.rank ?? r.position ?? idx + 1,
+    teamId: r.teamId ?? r.id ?? idx,
+    id: Number(r.teamId ?? r.id ?? idx),
+    teamName: r.teamName || r.name || r.shortName || 'Team',
+    name: r.teamName || r.name || r.shortName || 'Team',
+    shortName: r.shortName || r.teamName || r.name,
+    tla: r.tla,
+    logo: r.logo || '',
+    played: r.played ?? 0,
+    won: r.won ?? r.wins ?? 0,
+    wins: r.wins ?? r.won ?? 0,
+    draw: r.draw ?? r.draws ?? 0,
+    draws: r.draws ?? r.draw ?? 0,
+    lost: r.lost ?? r.losses ?? 0,
+    losses: r.losses ?? r.lost ?? 0,
+    goalsFor: r.goalsFor ?? r.scoresFor ?? 0,
+    goalsAgainst: r.goalsAgainst ?? r.scoresAgainst ?? 0,
+    goalDifference: r.goalDifference ?? r.goalConDiff ?? 0,
+    goalConDiff: r.goalConDiff ?? r.goalDifference ?? 0,
+    points: r.points ?? r.pts ?? 0,
+    pts: r.pts ?? r.points ?? 0,
+    form: r.form || null,
+    qualColor: r.qualColor,
+  };
+}
+
+const OVERVIEW_CACHE_KEY = 'agasobanuye_football_overview_v1';
+const OVERVIEW_CLIENT_TTL = 25 * 1000; // 25s for live freshness
+
+export async function fetchFootballOverview(forceRefresh = false): Promise<FootballOverviewData> {
   if (!forceRefresh && typeof window !== 'undefined') {
     try {
-      const raw = window.localStorage.getItem(FOOTBALL_DATA_CACHE_KEY);
+      const raw = window.sessionStorage.getItem(OVERVIEW_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (
-          parsed &&
-          Array.isArray(parsed.matches) &&
-          typeof parsed.timestamp === 'number' &&
-          Date.now() - parsed.timestamp < FOOTBALL_DATA_CACHE_TTL_MS
-        ) {
-          return {
-            matches: parsed.matches,
-            fromCache: true,
-            cachedAt: parsed.timestamp,
-            isFallback: Boolean(parsed.isFallback),
-          };
+        if (parsed && typeof parsed.updatedAt === 'number' && Date.now() - parsed.updatedAt < OVERVIEW_CLIENT_TTL) {
+          return parsed as FootballOverviewData;
         }
       }
     } catch {
-      // Ignore malformed cache
+      // Ignore cache read error
     }
   }
 
-  // 2. Fetch through backend proxy (avoiding browser CORS restriction on api.football-data.org)
-  try {
-    const url = forceRefresh ? '/api/football/football-data?refresh=true' : '/api/football/football-data';
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const matches: FootballMatchItem[] = (data.matches || []).map((m: any) => ({
-      ...m,
-      streamUrl: m.streamUrl || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-      commentaryLanguage: m.commentaryLanguage || 'Live Match Center (football-data.org)',
-      serverCount: m.serverCount || 3,
-    }));
+  const res = await fetch('/api/football/overview');
+  if (!res.ok) throw new Error(`Football overview HTTP ${res.status}`);
+  const data = await res.json();
 
-    const now = Date.now();
-    if (typeof window !== 'undefined' && matches.length > 0) {
-      try {
-        window.localStorage.setItem(
-          FOOTBALL_DATA_CACHE_KEY,
-          JSON.stringify({ timestamp: now, matches, isFallback: Boolean(data.isFallback) })
-        );
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
+  const normalized: FootballOverviewData = {
+    live: Array.isArray(data.live) ? data.live.map(normalizeClientMatch) : [],
+    upcoming: Array.isArray(data.upcoming) ? data.upcoming.map(normalizeClientMatch) : [],
+    results: Array.isArray(data.results) ? data.results.map(normalizeClientMatch) : [],
+    leagues: Array.isArray(data.leagues) ? data.leagues : [],
+    standings: {
+      code: data.standings?.code || 'PL',
+      name: data.standings?.name || 'Premier League',
+      rows: Array.isArray(data.standings?.rows) ? data.standings.rows.map(normalizeClientStanding) : [],
+    },
+    videos: Array.isArray(data.videos) ? data.videos : [],
+    news: data.news || { configured: false, articles: [] },
+    providers: Array.isArray(data.providers) ? data.providers : [],
+    updatedAt: data.updatedAt || Date.now(),
+  };
 
-    return {
-      matches,
-      fromCache: false,
-      cachedAt: now,
-      isFallback: Boolean(data.isFallback),
-    };
-  } catch (backendErr) {
-    // 3. Reliable CORS proxy fallback with exact X-Auth-Token header
+  if (typeof window !== 'undefined') {
     try {
-      const proxyUrl = `https://corsproxy.io/?${encodeURIComponent('https://api.football-data.org/v4/matches')}`;
-      const res = await fetch(proxyUrl, {
-        headers: {
-          'X-Auth-Token': FOOTBALL_DATA_TOKEN,
-          Accept: 'application/json',
-        },
-      });
-      if (!res.ok) throw new Error(`CORS Proxy HTTP ${res.status}`);
-      const apiData = await res.json();
-      const matches: FootballMatchItem[] = (apiData.matches || []).map((m: any) => {
-        const apiStatus = String(m.status || 'TIMED').toUpperCase();
-        const status: 'LIVE' | 'UPCOMING' | 'FINISHED' =
-          apiStatus === 'IN_PLAY' || apiStatus === 'PAUSED'
-            ? 'LIVE'
-            : apiStatus === 'FINISHED'
-              ? 'FINISHED'
-              : 'UPCOMING';
-        const homeScore = m.score?.fullTime?.home ?? m.score?.halfTime?.home ?? undefined;
-        const awayScore = m.score?.fullTime?.away ?? m.score?.halfTime?.away ?? undefined;
-        const kickoff = m.utcDate
-          ? new Date(m.utcDate).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-          : 'Today';
-
-        return {
-          id: `fd_${m.id}`,
-          leagueId: m.competition?.id,
-          leagueName: m.competition?.name || 'Football Competition',
-          leagueEmblem: m.competition?.emblem || '',
-          time: kickoff,
-          utcDate: m.utcDate,
-          apiStatus,
-          status,
-          minute: apiStatus === 'PAUSED' ? 'HT' : apiStatus === 'IN_PLAY' ? 'LIVE' : undefined,
-          home: {
-            id: m.homeTeam?.id,
-            name: m.homeTeam?.shortName || m.homeTeam?.name || 'Home',
-            score: typeof homeScore === 'number' ? homeScore : undefined,
-            logo: m.homeTeam?.crest || '',
-          },
-          away: {
-            id: m.awayTeam?.id,
-            name: m.awayTeam?.shortName || m.awayTeam?.name || 'Away',
-            score: typeof awayScore === 'number' ? awayScore : undefined,
-            logo: m.awayTeam?.crest || '',
-          },
-          streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-          commentaryLanguage: 'Live Match Center (football-data.org)',
-          serverCount: 3,
-          provider: 'football-data.org',
-        };
-      });
-
-      const now = Date.now();
-      if (typeof window !== 'undefined' && matches.length > 0) {
-        try {
-          window.localStorage.setItem(
-            FOOTBALL_DATA_CACHE_KEY,
-            JSON.stringify({ timestamp: now, matches, isFallback: false })
-          );
-        } catch {
-          // Ignore quota
-        }
-      }
-
-      return { matches, fromCache: false, cachedAt: now, isFallback: false };
-    } catch (fallbackErr) {
-      console.warn('[Football Service] Both proxy and fallback failed:', backendErr, fallbackErr);
-      return { matches: [], fromCache: false, cachedAt: Date.now(), isFallback: true };
+      window.sessionStorage.setItem(OVERVIEW_CACHE_KEY, JSON.stringify(normalized));
+    } catch {
+      // Ignore quota
     }
   }
+
+  return normalized;
 }
 
-/**
- * Fetch ongoing live matches
- */
-export async function fetchLiveFootballMatches(): Promise<{ matches: FootballMatchItem[]; isFallback: boolean }> {
-  if (cachedLive && Date.now() - cachedLive.timestamp < LIVE_CLIENT_TTL) {
-    return { matches: cachedLive.data, isFallback: false };
-  }
-
+export async function fetchLiveFootballMatches(): Promise<{
+  matches: FootballMatchItem[];
+  isFallback: boolean;
+  providers?: FootballProviderHealth[];
+}> {
   try {
     const res = await fetch('/api/football/live');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const matches: FootballMatchItem[] = (data.matches || []).map((m: any) => ({
-      ...m,
-      streamUrl: m.streamUrl || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-      commentaryLanguage: m.commentaryLanguage || 'Kinyarwanda & English',
-      serverCount: m.serverCount || 4
-    }));
-
-    cachedLive = { data: matches, timestamp: Date.now() };
-    return { matches, isFallback: Boolean(data.isFallback) };
-  } catch (err) {
-    console.warn('[Football Service] Live fetch error:', err);
+    const matches = Array.isArray(data.matches) ? data.matches.map(normalizeClientMatch) : [];
+    return { matches, isFallback: false, providers: data.providers };
+  } catch {
     return { matches: [], isFallback: true };
   }
 }
 
-/**
- * Fetch matches for a specific date (YYYYMMDD or default today)
- */
-export async function fetchFootballMatchesByDate(dateStr?: string): Promise<{ matches: FootballMatchItem[]; isFallback: boolean }> {
+export async function fetchFootballMatchesByDate(dateStr?: string): Promise<{
+  matches: FootballMatchItem[];
+  isFallback: boolean;
+}> {
   try {
     const query = dateStr ? `?date=${encodeURIComponent(dateStr)}` : '';
     const res = await fetch(`/api/football/matches${query}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const matches: FootballMatchItem[] = (data.matches || []).map((m: any) => ({
-      ...m,
-      streamUrl: m.streamUrl || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-      commentaryLanguage: m.commentaryLanguage || 'Kinyarwanda & English',
-      serverCount: m.serverCount || 4
-    }));
-    return { matches, isFallback: Boolean(data.isFallback) };
-  } catch (err) {
-    console.warn('[Football Service] Matches by date fetch error:', err);
+    const matches = Array.isArray(data.matches) ? data.matches.map(normalizeClientMatch) : [];
+    return { matches, isFallback: false };
+  } catch {
     return { matches: [], isFallback: true };
   }
 }
 
-/**
- * Fetch all available leagues
- */
+export async function fetchFootballDataOrgMatches(_forceRefresh = false): Promise<{
+  matches: FootballMatchItem[];
+  fromCache: boolean;
+  cachedAt: number;
+  isFallback: boolean;
+}> {
+  try {
+    const res = await fetch('/api/football/football-data');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const matches = Array.isArray(data.matches) ? data.matches.map(normalizeClientMatch) : [];
+    return { matches, fromCache: false, cachedAt: Date.now(), isFallback: false };
+  } catch {
+    return { matches: [], fromCache: false, cachedAt: Date.now(), isFallback: true };
+  }
+}
+
+export async function fetchFootballMatchDetails(matchId: string): Promise<FootballMatchDetails | null> {
+  try {
+    const res = await fetch(`/api/football/match/${encodeURIComponent(matchId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.match) return null;
+    return {
+      match: normalizeClientMatch(data.match),
+      events: Array.isArray(data.events) ? data.events : [],
+      statistics: Array.isArray(data.statistics) ? data.statistics : [],
+      lineups: Array.isArray(data.lineups) ? data.lineups : [],
+      h2h: Array.isArray(data.h2h) ? data.h2h.map(normalizeClientMatch) : [],
+      commentary: Array.isArray(data.commentary) ? data.commentary : [],
+      standings: Array.isArray(data.standings) ? data.standings.map(normalizeClientStanding) : [],
+      sourcesUsed: Array.isArray(data.sourcesUsed) ? data.sourcesUsed : [],
+      unavailableSections: Array.isArray(data.unavailableSections) ? data.unavailableSections : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchFootballLeagues(): Promise<FootballLeagueItem[]> {
   try {
     const res = await fetch('/api/football/leagues');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) return [];
     const data = await res.json();
-    return data.leagues || [];
-  } catch (err) {
-    console.warn('[Football Service] Leagues fetch error:', err);
+    return Array.isArray(data.leagues) ? data.leagues : [];
+  } catch {
     return [];
   }
 }
 
-/**
- * Fetch league standings table
- */
-export async function fetchFootballStandings(leagueId: number = 47): Promise<StandingRow[]> {
+export async function fetchFootballLeagueDetails(code: string): Promise<{
+  code: string;
+  name: string;
+  upcoming: FootballMatchItem[];
+  results: FootballMatchItem[];
+  standings: StandingRow[];
+}> {
+  const res = await fetch(`/api/football/league/${encodeURIComponent(code)}/matches`);
+  if (!res.ok) throw new Error(`League HTTP ${res.status}`);
+  const data = await res.json();
+  return {
+    code: data.code || code,
+    name: data.name || code,
+    upcoming: Array.isArray(data.upcoming) ? data.upcoming.map(normalizeClientMatch) : [],
+    results: Array.isArray(data.results) ? data.results.map(normalizeClientMatch) : [],
+    standings: Array.isArray(data.standings) ? data.standings.map(normalizeClientStanding) : [],
+  };
+}
+
+export async function fetchFootballStandings(
+  leagueCodeOrId: string | number = 'PL'
+): Promise<StandingRow[]> {
   try {
-    const res = await fetch(`/api/football/standings?leagueId=${leagueId}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const qs =
+      typeof leagueCodeOrId === 'number'
+        ? `leagueId=${leagueCodeOrId}`
+        : `code=${encodeURIComponent(leagueCodeOrId)}`;
+    const res = await fetch(`/api/football/standings?${qs}`);
+    if (!res.ok) return [];
     const data = await res.json();
-    return data.standings || [];
-  } catch (err) {
-    console.warn('[Football Service] Standings fetch error:', err);
+    return Array.isArray(data.standings) ? data.standings.map(normalizeClientStanding) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchFootballVideos(): Promise<FootballVideoItem[]> {
+  try {
+    const res = await fetch('/api/football/videos');
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.videos) ? data.videos : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchFootballNews(): Promise<{
+  configured: boolean;
+  articles: FootballNewsArticle[];
+  message?: string;
+}> {
+  try {
+    const res = await fetch('/api/football/news');
+    if (!res.ok) return { configured: false, articles: [], message: 'Temporarily unavailable.' };
+    return await res.json();
+  } catch {
+    return { configured: false, articles: [], message: 'Temporarily unavailable.' };
+  }
+}
+
+export async function fetchFootballTeams(leagueCode = 'PL'): Promise<FootballTeam[]> {
+  try {
+    const res = await fetch(`/api/football/teams?league=${encodeURIComponent(leagueCode)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.teams) ? data.teams : [];
+  } catch {
     return [];
   }
 }

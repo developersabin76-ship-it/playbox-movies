@@ -1,6 +1,6 @@
 import React from 'react';
-import { Radio, ShieldCheck, Sparkles, Tv, Film, Layers, CreditCard, Settings, Code2 } from 'lucide-react';
-import { MediaCoreLogo } from './MediaCoreLogo';
+import { ShieldCheck, Code2, CreditCard, Sparkles } from 'lucide-react';
+import { PlayBoxLogo } from './PlayBoxLogo';
 
 interface FooterProps {
   onOpenAdmin: () => void;
@@ -15,157 +15,65 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenAdmin,
   setActiveTab,
   onOpenSubscribe,
-  onOpenSettings,
   onOpenDeveloper,
-  onReplayIntro
+  onReplayIntro,
 }) => {
   return (
-    <footer className="w-full bg-[#030611] border-t border-cyan-900/40 pt-12 pb-24 md:pb-12 px-4 lg:px-8 text-slate-400 text-xs select-none relative">
-      
-      {/* Top Decorative Cyan to Emerald line */}
-      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-cyan-500 via-blue-600 to-emerald-400 opacity-70" />
+    <footer className="w-full mt-8 px-4 sm:px-6 lg:px-8 py-5 pb-6 border-t border-blue-500/15 bg-[#040814]/85 text-slate-400 text-xs select-none">
+      <div className="max-w-[1600px] mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1.5">
+          <PlayBoxLogo size="sm" idSuffix="footer" />
+          <span className="hidden sm:inline text-slate-600" aria-hidden="true">·</span>
+          <span className="hidden sm:inline">Watch, Listen, Enjoy</span>
+          <span className="hidden sm:inline text-slate-600" aria-hidden="true">·</span>
+          <button onClick={() => setActiveTab('movies')} className="min-h-[36px] px-1.5 hover:text-sky-300 transition-colors cursor-pointer">
+            Movies
+          </button>
+          <button onClick={() => setActiveTab('matches')} className="min-h-[36px] px-1.5 hover:text-emerald-300 transition-colors cursor-pointer">
+            Football Portal
+          </button>
+          <button onClick={() => setActiveTab('channels')} className="min-h-[36px] px-1.5 hover:text-sky-300 transition-colors cursor-pointer">
+            Live TV
+          </button>
+          <button onClick={() => setActiveTab('radio')} className="min-h-[36px] px-1.5 hover:text-violet-300 transition-colors cursor-pointer">
+            FM Radio
+          </button>
+        </div>
 
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
-        
-        {/* Column 1: Brand Info */}
-        <div className="space-y-3 md:col-span-1">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-emerald-500 p-0.5 shadow-lg shadow-cyan-500/20">
-              <div className="w-full h-full bg-[#030712] rounded-[14px] flex items-center justify-center p-1">
-                <MediaCoreLogo size="sm" showTagline={false} />
-              </div>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-lg font-black tracking-wider text-white">
-                Media<span className="text-emerald-400">Core</span><span className="text-cyan-400">TV</span>
-              </span>
-              <span className="text-[9px] text-cyan-300 font-bold uppercase tracking-widest">
-                STREAM • WATCH • ENJOY
-              </span>
-            </div>
-          </div>
-
-          <p className="text-slate-400 leading-relaxed font-normal text-xs">
-            Rwanda's premier Agasobanuye HD cinema & live TV streaming platform, featuring verified Kigali broadcasters, FM radio stations, and fast MTN MoMo VIP access.
-          </p>
-
-          <div className="flex items-center gap-2 pt-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_6px_#00e5ff]" />
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shadow-[0_0_6px_#2563eb]" />
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#00e676]" />
-            <span className="text-[11px] text-cyan-300 font-bold uppercase tracking-wider ml-1">
-              Blue & Green Neon Core
-            </span>
-          </div>
-
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            onClick={onOpenSubscribe}
+            className="min-h-[38px] px-3.5 py-2 rounded-lg bg-violet-600/20 hover:bg-violet-600/35 border border-violet-400/35 text-violet-200 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>VIP Pass</span>
+          </button>
           {onReplayIntro && (
             <button
               onClick={onReplayIntro}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-500/30 hover:border-cyan-400 text-cyan-400 hover:text-white text-[11px] font-bold transition-all cursor-pointer shadow"
+              className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Replay Intro Animation
+              <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+              <span>Intro</span>
             </button>
           )}
-        </div>
-
-        {/* Column 2: Navigation Links */}
-        <div>
-          <h4 className="text-xs font-black text-white uppercase tracking-wider mb-3">Gahunda & Filime</h4>
-          <ul className="space-y-2 text-xs">
-            <li>
-              <button onClick={() => setActiveTab('home')} className="hover:text-cyan-400 transition-colors">
-                Ahabanza (Home Streaming Hub)
-              </button>
-            </li>
-            <li>
-              <button onClick={() => setActiveTab('movies')} className="hover:text-cyan-400 transition-colors">
-                Filime Zisobanuye (Movies Catalog)
-              </button>
-            </li>
-            <li>
-              <button onClick={() => setActiveTab('series')} className="hover:text-cyan-400 transition-colors">
-                TV Series & Seasons (Episodi)
-              </button>
-            </li>
-            <li>
-              <button onClick={() => setActiveTab('channels')} className="hover:text-emerald-400 transition-colors flex items-center gap-1">
-                <Radio className="w-3.5 h-3.5 text-emerald-400" /> Live Rwandan TV Channels
-              </button>
-            </li>
-            <li>
-              <button onClick={() => setActiveTab('radio')} className="hover:text-cyan-400 transition-colors flex items-center gap-1">
-                Radio FM zo mu Rwanda
-              </button>
-            </li>
-          </ul>
-        </div>
-
-        {/* Column 3: Membership & Mobile Money */}
-        <div>
-          <h4 className="text-xs font-black text-white uppercase tracking-wider mb-3">VIP Membership & MoMo</h4>
-          <ul className="space-y-2 text-xs">
-            <li>
-              <button onClick={onOpenSubscribe} className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1">
-                <CreditCard className="w-3.5 h-3.5 text-emerald-400" /> MTN MoMo & Airtel Money VIP Pass
-              </button>
-            </li>
-            <li>
-              <span className="text-slate-400">1080p Full HD & Offline Downloads</span>
-            </li>
-            <li>
-              <span className="text-slate-400">Unlimited translation audio streams</span>
-            </li>
-            {onOpenSettings && (
-              <li>
-                <button onClick={onOpenSettings} className="text-cyan-400 hover:text-cyan-300 font-semibold flex items-center gap-1 pt-1">
-                  <Settings className="w-3.5 h-3.5" /> Settings & Konti Yawe
-                </button>
-              </li>
-            )}
-          </ul>
-        </div>
-
-        {/* Column 4: Platform Status & Admin Access */}
-        <div className="space-y-3">
-          <h4 className="text-xs font-black text-white uppercase tracking-wider">System & Developer</h4>
-          <div className="p-3 rounded-2xl bg-slate-950 border border-cyan-900/40 space-y-2 font-mono text-[11px]">
-            <div className="flex items-center gap-2 text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>MediaCore HLS Engine</span>
-            </div>
-            <p className="text-slate-400">Database: WAL Synchronized</p>
-          </div>
-
-          <div className="pt-1 flex flex-col gap-2">
-            {onOpenDeveloper && (
-              <button
-                onClick={onOpenDeveloper}
-                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-950/80 to-emerald-950/80 hover:from-cyan-900 hover:to-emerald-900 border border-cyan-500/50 hover:border-emerald-400 text-cyan-300 hover:text-white transition-all text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shadow"
-                title="Developer Portfolio & Social Portals"
-              >
-                <Code2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Developer Portal & Contacts</span>
-              </button>
-            )}
-
+          {onOpenDeveloper && (
             <button
-              onClick={onOpenAdmin}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-900/40 hover:border-cyan-500/60 text-slate-300 hover:text-white transition-all text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
-              title="Admin Access"
+              onClick={onOpenDeveloper}
+              className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Admin Management Portal</span>
+              <Code2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Developer</span>
             </button>
-          </div>
+          )}
+          <button
+            onClick={onOpenAdmin}
+            className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
+            <span>Admin</span>
+          </button>
         </div>
-      </div>
-
-      {/* Copyright Bar */}
-      <div className="max-w-7xl mx-auto pt-6 border-t border-slate-900/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500 font-mono">
-        <p>© 2026 MediaCoreTV. All Rights Reserved.</p>
-        <p className="flex items-center gap-1 text-slate-400">
-          Engineered with <span className="text-cyan-400">Neon Blue</span> & <span className="text-emerald-400">Emerald Green</span> Core
-        </p>
       </div>
     </footer>
   );

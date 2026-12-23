@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { NO_POSTER_PLACEHOLDER } from './tmdbService';
 
 export interface ProgramScheduleItem {
   time: string;
@@ -284,7 +285,7 @@ export async function fetchAgasobanuyeMovies(): Promise<MovieMetadata[]> {
       const customMapped: MovieMetadata[] = customRes.value.data.movies.map((m: any) => ({
         id: m.id,
         title: m.title,
-        posterImage: m.poster || m.posterImage || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+        posterImage: m.poster || m.posterImage || NO_POSTER_PLACEHOLDER,
         category: m.category || 'Lionel Movies',
         embedUrl: m.streamUrl || m.embedUrl || '',
         rating: String(m.rating || '9.0'),

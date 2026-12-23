@@ -101,7 +101,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
         setIsLoading(false);
       });
     } else {
-      video.src = currentVideo;
+      const safeUrl = currentVideo.includes('commondatastorage.googleapis.com/gtv-videos-bucket/sample/')
+        ? 'https://media.w3.org/2010/05/sintel/trailer.mp4'
+        : currentVideo;
+      video.src = safeUrl;
       video.load();
       video.play().then(() => {
         setIsPlaying(true);
@@ -123,10 +126,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
     if (!videoRef.current) return;
     if (isPlaying) {
       videoRef.current.pause();
+      setIsPlaying(false);
     } else {
-      videoRef.current.play();
+      videoRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          setIsPlaying(false);
+          setHasError(true);
+        });
     }
-    setIsPlaying(!isPlaying);
   };
 
   const handleTimeUpdate = () => {
@@ -192,6 +201,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
             <iframe
               src={getYouTubeEmbedUrl(currentVideo)}
               title={currentTitle}
+              referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
               className="w-full h-full border-0"
@@ -248,7 +258,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
                 </button>
                 <button
                   onClick={() => {
-                    setCustomStreamUrl('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4');
+                    setCustomStreamUrl('https://media.w3.org/2010/05/sintel/trailer.mp4');
                     setHasError(false);
                   }}
                   className="px-5 py-2.5 rounded-xl bg-slate-800 text-cyan-300 font-bold text-xs hover:bg-slate-700 transition-transform flex items-center gap-2 border border-slate-700 cursor-pointer"

@@ -16,6 +16,7 @@ import {
 import { MediaItem, TvChannel, FilterOptions, WatchmodeSearchResultItem, WatchmodeTitleDetails, MovieItem } from '../types';
 import { searchWatchmode, getWatchmodeTitleDetails } from '../services/watchmodeService';
 import { searchApiStoreMovies } from '../services/apiStoreSearchService';
+import { NO_POSTER_PLACEHOLDER } from '../services/tmdbService';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -542,7 +543,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                         <div className="flex gap-3">
                           <div className="w-16 h-22 shrink-0 rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
                             <img
-                              src={wm.poster_url || wm.image_url || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=300&q=80'}
+                              src={wm.poster_url || wm.image_url || NO_POSTER_PLACEHOLDER}
                               alt={wm.name}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />

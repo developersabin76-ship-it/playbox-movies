@@ -130,11 +130,11 @@ export const TmdbCategorySection: React.FC<TmdbCategorySectionProps> = ({
 
       {/* Initial Loading Skeleton */}
       {isLoadingInitial && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+        <div className="flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 sm:gap-3.5 sm:overflow-visible sm:pb-0">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="rounded-2xl bg-[#0c1322] border border-slate-800/60 p-3 space-y-3 animate-pulse"
+              className="w-[42vw] min-w-[144px] max-w-[180px] shrink-0 sm:w-auto sm:min-w-0 sm:max-w-none rounded-2xl bg-[#0c1322] border border-slate-800/60 p-3 space-y-3 animate-pulse"
             >
               <div className="aspect-[2/3] w-full rounded-xl bg-slate-800/60" />
               <div className="h-3.5 w-3/4 rounded bg-slate-800/80" />
@@ -160,28 +160,33 @@ export const TmdbCategorySection: React.FC<TmdbCategorySectionProps> = ({
         </div>
       )}
 
-      {/* Movie Posters Grid */}
+      {/* Movie Posters Carousel (mobile) / Grid (tablet & desktop) */}
       {!isLoadingInitial && !error && items.length > 0 && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+        <div className="space-y-5">
+          <div className="flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 sm:gap-3.5 sm:overflow-visible sm:pb-0">
             {items.map((item) => (
-              <TmdbPosterCard
+              <div
                 key={item.id}
-                item={item}
-                defaultType={defaultType}
-                onClick={onSelectTitle}
-                myMovies={myMovies}
-              />
+                className="w-[42vw] min-w-[144px] max-w-[180px] shrink-0 sm:w-auto sm:min-w-0 sm:max-w-none"
+              >
+                <TmdbPosterCard
+                  item={item}
+                  defaultType={defaultType}
+                  onClick={onSelectTitle}
+                  myMovies={myMovies}
+                />
+              </div>
             ))}
           </div>
 
           {/* Load More Button */}
           {hasMore && (
-            <div className="flex justify-center pt-2 pb-4">
+            <div className="flex justify-center pt-1 pb-2">
               <button
+                type="button"
                 onClick={handleLoadMore}
                 disabled={isLoadingMore}
-                className="group px-6 py-3 rounded-2xl bg-[#0e1628] hover:bg-red-600/90 text-slate-200 hover:text-white border border-slate-700/80 hover:border-red-500 font-black text-xs transition-all shadow-lg hover:shadow-red-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="group w-full sm:w-auto min-h-[44px] justify-center px-6 py-3 rounded-2xl bg-[#0e1628] hover:bg-red-600/90 text-slate-200 hover:text-white border border-slate-700/80 hover:border-red-500 font-black text-xs transition-all shadow-lg hover:shadow-red-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoadingMore ? (
                   <>

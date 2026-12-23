@@ -34,6 +34,7 @@ import {
 } from '../services/tmdbService';
 import { MovieItem, SeriesItem, UserProfile } from '../types';
 import { getInSiteTrailerStream } from '../utils/trailerUtils';
+import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
 
 interface TmdbDetailsModalProps {
   item: TmdbItem | null;
@@ -134,21 +135,20 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
     }
   };
 
-  // Find trailer YouTube key
+  // Find trailer YouTube key (strictly YouTube videos so embeds work reliably)
   const videos = details?.videos?.results || [];
   const trailerVideo =
     videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) ||
     videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') ||
+    videos.find((v) => v.site === 'YouTube' && v.type === 'Teaser' && v.official) ||
     videos.find((v) => v.site === 'YouTube' && v.type === 'Teaser') ||
-    videos[0];
+    videos.find((v) => v.site === 'YouTube');
 
-  const trailerEmbedUrl = trailerVideo?.key
-    ? `https://www.youtube-nocookie.com/embed/${trailerVideo.key}?autoplay=1&modestbranding=1&rel=0`
-    : null;
+  const rawTrailerUrl = trailerVideo?.key
+    ? `https://www.youtube.com/watch?v=${trailerVideo.key}`
+    : (details as any)?.trailerUrl || (item as any)?.trailerUrl || '';
 
-  const trailerStream = trailerVideo?.key
-    ? getInSiteTrailerStream(`https://www.youtube.com/watch?v=${trailerVideo.key}`)
-    : getInSiteTrailerStream((details as any)?.trailerUrl || (item as any)?.trailerUrl || '');
+  const trailerStream = rawTrailerUrl ? getInSiteTrailerStream(rawTrailerUrl) : null;
 
   // Runtime formatter
   const runtimeMinutes = (details as TmdbMovieDetails)?.runtime;
@@ -188,7 +188,7 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
     }
 
     // Build an instant playable MovieItem so ANY TMDB film opens inside our website player
-    const fallbackVideo = trailerStream?.src || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4';
+    const fallbackVideo = trailerStream?.src || 'https://media.w3.org/2010/05/sintel/trailer.mp4';
     const nowIso = new Date().toISOString();
     const syntheticMovie: MovieItem = {
       id: `tmdb_${item.id}`,
@@ -250,24 +250,15 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
         {/* HERO BANNER & HEADER */}
         {isPlayingTrailerInline ? (
           <div className="relative h-64 sm:h-80 md:h-96 w-full shrink-0 overflow-hidden bg-black z-20">
-            {trailerStream.isEmbed ? (
-              <iframe
-                src={trailerStream.src}
-                title={`${title} Trailer`}
-                className="w-full h-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : (
-              <video
-                src={trailerStream.src}
-                poster={backdropSrc || posterSrc}
-                controls
-                autoPlay
-                playsInline
-                className="w-full h-full object-contain"
-              />
-            )}
+            <InSiteYouTubeTrailer
+              title={title}
+              year={year}
+              tmdbId={item.id}
+              mediaType={isTv ? 'tv' : 'movie'}
+              initialTrailerUrl={rawTrailerUrl}
+              posterUrl={backdropSrc || posterSrc}
+              autoplay={true}
+            />
             <button
               onClick={() => setIsPlayingTrailerInline(false)}
               className="absolute top-4 left-4 z-30 px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 transition-colors shadow-2xl cursor-pointer"
@@ -525,13 +516,13 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
                 </div>
               )}
 
-              {/* Official Trailer Stream (In-App Cinema Stream) */}
-              {trailerStream?.src && (
+              {/* Official Trailer Stream (In-App YouTube Cinema Stream) */}
+              {!isPlayingTrailerInline && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                       <Play className="w-3.5 h-3.5 text-cyan-400" />
-                      Official Trailer ({trailerVideo?.name || 'HD 1080p Stream'})
+                      Official Trailer ({trailerVideo?.name || (isLoading ? 'Searching YouTube...' : 'In-Site HD Stream')})
                     </h3>
                     <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/60 px-2 py-0.5 rounded flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
@@ -539,23 +530,15 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
                     </span>
                   </div>
                   <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-cyan-900/40 shadow-2xl">
-                    {trailerStream.isEmbed ? (
-                      <iframe
-                        src={trailerStream.src}
-                        title={`${title} Trailer`}
-                        className="w-full h-full border-0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
-                    ) : (
-                      <video
-                        src={trailerStream.src}
-                        poster={backdropSrc || posterSrc}
-                        controls
-                        playsInline
-                        className="w-full h-full object-contain"
-                      />
-                    )}
+                    <InSiteYouTubeTrailer
+                      title={title}
+                      year={year}
+                      tmdbId={item.id}
+                      mediaType={isTv ? 'tv' : 'movie'}
+                      initialTrailerUrl={rawTrailerUrl}
+                      posterUrl={backdropSrc || posterSrc}
+                      autoplay={false}
+                    />
                   </div>
                 </div>
               )}

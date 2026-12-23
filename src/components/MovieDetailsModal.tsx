@@ -12,7 +12,7 @@ import {
   Film
 } from 'lucide-react';
 import { MovieItem, SeriesItem, UserProfile } from '../types';
-import { getInSiteTrailerStream } from '../utils/trailerUtils';
+import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
 
 interface MovieDetailsModalProps {
   item: MovieItem | SeriesItem | null;
@@ -39,7 +39,7 @@ export const MovieDetailsModal: React.FC<MovieDetailsModalProps> = ({
 
   const isSeries = 'seasons' in item;
   const isWatchlisted = user.watchlist.includes(item.id);
-  const trailerStream = getInSiteTrailerStream(item.trailerUrl || (item as any).trailer || item.videoUrl);
+  const rawTrailerUrl = item.trailerUrl || (item as any).trailer || '';
 
   const handlePlay = () => {
     onClose();
@@ -65,24 +65,15 @@ export const MovieDetailsModal: React.FC<MovieDetailsModalProps> = ({
         {/* Backdrop Banner Header or In-App Trailer Stream */}
         {isPlayingTrailer ? (
           <div className="relative h-64 sm:h-80 md:h-96 w-full overflow-hidden bg-black z-20">
-            {trailerStream.isEmbed ? (
-              <iframe
-                src={trailerStream.src}
-                title={`${item.title} Trailer`}
-                className="w-full h-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : (
-              <video
-                src={trailerStream.src}
-                poster={item.backdropUrl || item.posterUrl}
-                controls
-                autoPlay
-                playsInline
-                className="w-full h-full object-contain"
-              />
-            )}
+            <InSiteYouTubeTrailer
+              title={item.title}
+              year={item.year}
+              tmdbId={(item as any).tmdb_id || (item.id?.startsWith('tmdb_') ? item.id.replace('tmdb_', '') : undefined)}
+              mediaType={isSeries ? 'tv' : 'movie'}
+              initialTrailerUrl={rawTrailerUrl}
+              posterUrl={item.backdropUrl || item.posterUrl}
+              autoplay={true}
+            />
             <button
               onClick={() => setIsPlayingTrailer(false)}
               className="absolute top-4 left-4 z-30 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 transition-colors shadow-2xl cursor-pointer"

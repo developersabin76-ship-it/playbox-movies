@@ -1,11 +1,14 @@
 import React, { useEffect } from 'react';
-import { X, Film, Play, Sparkles } from 'lucide-react';
-import { getInSiteTrailerStream } from '../utils/trailerUtils';
+import { X, Film, Play } from 'lucide-react';
+import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
 
 interface InSiteTrailerModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  year?: string | number;
+  tmdbId?: string | number;
+  mediaType?: 'movie' | 'tv';
   trailerUrl?: string;
   posterUrl?: string;
   onWatchFullMovie?: () => void;
@@ -15,6 +18,9 @@ export const InSiteTrailerModal: React.FC<InSiteTrailerModalProps> = ({
   isOpen,
   onClose,
   title,
+  year,
+  tmdbId,
+  mediaType = 'movie',
   trailerUrl,
   posterUrl,
   onWatchFullMovie,
@@ -29,8 +35,6 @@ export const InSiteTrailerModal: React.FC<InSiteTrailerModalProps> = ({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const stream = getInSiteTrailerStream(trailerUrl);
 
   return (
     <div
@@ -56,7 +60,7 @@ export const InSiteTrailerModal: React.FC<InSiteTrailerModalProps> = ({
               </h3>
               <p className="text-[11px] text-cyan-300 font-mono flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff]" />
-                In-App HD Stream • LIONEL STREAM
+                In-App HD Trailer • LIONEL STREAM
               </p>
             </div>
           </div>
@@ -71,25 +75,16 @@ export const InSiteTrailerModal: React.FC<InSiteTrailerModalProps> = ({
         </div>
 
         {/* Video Player Frame (16:9 Aspect Ratio) */}
-        <div className="relative aspect-video w-full bg-black overflow-hidden flex items-center justify-center">
-          {stream.isEmbed ? (
-            <iframe
-              src={stream.src}
-              title={`${title} Trailer`}
-              className="w-full h-full border-0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          ) : (
-            <video
-              src={stream.src}
-              poster={posterUrl}
-              controls
-              autoPlay
-              playsInline
-              className="w-full h-full object-contain"
-            />
-          )}
+        <div className="relative aspect-video w-full bg-black overflow-hidden">
+          <InSiteYouTubeTrailer
+            title={title}
+            year={year}
+            tmdbId={tmdbId}
+            mediaType={mediaType}
+            initialTrailerUrl={trailerUrl}
+            posterUrl={posterUrl}
+            autoplay={true}
+          />
         </div>
 
         {/* Bottom Actions Bar */}

@@ -41,15 +41,25 @@ import {
   handleTmdbMovieDetails,
   handleTmdbTvDetails,
   handleTmdbSearch,
+  handleResolveTrailer,
 } from "./src/server/tmdbServer.js";
 import {
-  handleFootballStatus,
-  handleFootballLive,
-  handleFootballMatchesByDate,
-  handleFootballLeagues,
-  handleFootballStandings,
   handleFootballDataOrgMatches
 } from "./src/server/footballServer.js";
+import {
+  handleUnifiedFootballStatus,
+  handleUnifiedFootballOverview,
+  handleUnifiedFootballLive,
+  handleUnifiedFootballMatches,
+  handleUnifiedFootballMatchDetails,
+  handleUnifiedFootballLeagues,
+  handleUnifiedFootballLeagueMatches,
+  handleUnifiedFootballStandings,
+  handleUnifiedFootballVideos,
+  handleUnifiedFootballNews,
+  handleUnifiedFootballTeams,
+  handleUnifiedFootballVideoResolve,
+} from "./src/server/football/footballHandlers.js";
 
 dotenv.config();
 
@@ -89,6 +99,7 @@ async function startServer() {
       crossOriginEmbedderPolicy: false,
       crossOriginOpenerPolicy: false,
       crossOriginResourcePolicy: { policy: "cross-origin" },
+      referrerPolicy: { policy: "strict-origin-when-cross-origin" }, // Required by YouTube iframe embeds (prevents Error 153)
       frameguard: false, // Disable X-Frame-Options: SAMEORIGIN for AI Studio iframe preview
     })
   );
@@ -105,7 +116,7 @@ async function startServer() {
   // Global authentication & rate limiting middleware (skip rate limit for high-frequency HLS/media stream chunks)
   app.use(authenticateToken);
   app.use("/api", (req: Request, res: Response, next: NextFunction) => {
-    if (req.path === "/tv/hls-proxy" || req.path === "/media/stream-proxy") {
+    if (req.path === "/tv/hls-proxy" || req.path === "/media/stream-proxy" || req.path === "/radio/stream") {
       return next();
     }
     return apiRateLimiter(req, res, next);
@@ -171,16 +182,105 @@ async function startServer() {
   app.get("/api/tmdb/movie/:id", handleTmdbMovieDetails);
   app.get("/api/tmdb/tv/:id", handleTmdbTvDetails);
   app.get("/api/tmdb/search", handleTmdbSearch);
+  app.get("/api/trailers/resolve", handleResolveTrailer);
 
   // ==========================================
-  // RapidAPI Live Football Data Endpoints
+  // Unified Football Portal Backend Endpoints
   // ==========================================
-  app.get("/api/football/status", handleFootballStatus);
-  app.get("/api/football/live", handleFootballLive);
-  app.get("/api/football/matches", handleFootballMatchesByDate);
-  app.get("/api/football/leagues", handleFootballLeagues);
-  app.get("/api/football/standings", handleFootballStandings);
+  app.get("/api/football/status", handleUnifiedFootballStatus);
+  app.get("/api/football/overview", handleUnifiedFootballOverview);
+  app.get("/api/football/live", handleUnifiedFootballLive);
+  app.get("/api/football/matches", handleUnifiedFootballMatches);
+  app.get("/api/football/match/:id", handleUnifiedFootballMatchDetails);
+  app.get("/api/football/leagues", handleUnifiedFootballLeagues);
+  app.get("/api/football/league/:code/matches", handleUnifiedFootballLeagueMatches);
+  app.get("/api/football/standings", handleUnifiedFootballStandings);
+  app.get("/api/football/videos", handleUnifiedFootballVideos);
+  app.get("/api/football/video-resolve", handleUnifiedFootballVideoResolve);
+  app.get("/api/football/news", handleUnifiedFootballNews);
+  app.get("/api/football/teams", handleUnifiedFootballTeams);
   app.get("/api/football/football-data", handleFootballDataOrgMatches);
+
+  // SSRF-safe live radio audio stream proxy (upgrades valid HTTP radio streams to HTTPS)
+  app.get("/api/radio/stream", async (req: Request, res: Response) => {
+    const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+    if (!rawUrl) {
+      return res.status(400).send("Missing url");
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return res.status(400).send("Invalid url");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return res.status(400).send("Unsupported protocol");
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isPrivateHost =
+      host === "localhost" ||
+      host === "0.0.0.0" ||
+      host.startsWith("127.") ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host === "::1" ||
+      host.endsWith(".local");
+    if (isPrivateHost) {
+      return res.status(403).send("Blocked host");
+    }
+
+    const controller = new AbortController();
+    const connectTimer = setTimeout(() => controller.abort(), 8000);
+    req.on("close", () => {
+      clearTimeout(connectTimer);
+      controller.abort();
+    });
+    try {
+      const upstream = await fetch(parsed.toString(), {
+        method: "GET",
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "AgasoBanuyeRadio/1.0",
+          "Icy-MetaData": "0",
+        },
+        redirect: "follow",
+      });
+      clearTimeout(connectTimer);
+      if (!upstream.ok || !upstream.body) {
+        return res.status(502).send("Stream offline");
+      }
+      const ctype = (upstream.headers.get("content-type") || "").toLowerCase();
+      if (ctype.includes("text/html")) {
+        controller.abort();
+        return res.status(502).send("Upstream returned HTML instead of audio");
+      }
+      res.setHeader("Content-Type", ctype || "audio/mpeg");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      const reader = upstream.body.getReader();
+      const pump = async () => {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!res.writableEnded) res.write(Buffer.from(value));
+          }
+        } catch {
+          // Client disconnected
+        } finally {
+          if (!res.writableEnded) res.end();
+        }
+      };
+      await pump();
+    } catch {
+      clearTimeout(connectTimer);
+      if (!res.headersSent) {
+        res.status(502).send("Unable to stream station");
+      }
+    }
+  });
 
   // ==========================================
   // IPTV-ORG JSON Join Proxy (channels.json + streams.json + logos.json, HTTPS only)
@@ -1048,7 +1148,7 @@ User Search: "${query}"`,
         name: "RBA TV (Rwanda Television)",
         targetWebsite: "https://rba.co.rw/tv?categ=6",
         youtubeChannel: "https://www.youtube.com/channel/UCyRvjnhiC0MOXWS-7COPtyQ",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/bunny/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p @ 60fps",
         crawledSchedule: [
@@ -1062,7 +1162,7 @@ User Search: "${query}"`,
         id: "ch-kc2",
         name: "KC2 (RBA Youth & Music)",
         targetWebsite: "https://www.rba.co.rw/kc2",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+        resolvedStreamUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p @ 60fps",
         crawledSchedule: [
@@ -1075,7 +1175,7 @@ User Search: "${query}"`,
         id: "ch-tv1",
         name: "TV1 Rwanda",
         targetWebsite: "http://tv1.rw",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p HD",
         crawledSchedule: [
@@ -1088,7 +1188,7 @@ User Search: "${query}"`,
         id: "ch-isibo",
         name: "Isibo TV Rwanda",
         targetWebsite: "https://isibo.rw",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p HD",
         crawledSchedule: [
@@ -1101,7 +1201,7 @@ User Search: "${query}"`,
         id: "ch-flash",
         name: "Flash TV Rwanda",
         targetWebsite: "https://flash.rw",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p HD",
         crawledSchedule: [
@@ -1114,7 +1214,7 @@ User Search: "${query}"`,
         id: "ch-btn",
         name: "BTN TV Rwanda",
         targetWebsite: "http://btnrwanda.com",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/bunny/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "720p HD",
         crawledSchedule: [
@@ -1126,7 +1226,7 @@ User Search: "${query}"`,
         id: "ch2",
         name: "TV10 Rwanda",
         targetWebsite: "http://tv10.rw",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p HD",
         crawledSchedule: [
@@ -1139,7 +1239,7 @@ User Search: "${query}"`,
         id: "ch-isango",
         name: "Isango Star TV",
         targetWebsite: "https://isangostar.rw",
-        resolvedStreamUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+        resolvedStreamUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
         status: "LIVE_ACTIVE",
         bitrate: "1080p HD",
         crawledSchedule: [

@@ -37,7 +37,7 @@ export const TmdbPosterCard: React.FC<TmdbPosterCardProps> = ({
       (m.originalTitle && m.originalTitle.toLowerCase().trim() === title.toLowerCase().trim())
   );
 
-  const posterSrc = imageError ? NO_POSTER_PLACEHOLDER : getTmdbPosterUrl(item.poster_path, 'w500');
+  const posterSrc = imageError ? NO_POSTER_PLACEHOLDER : getTmdbPosterUrl(item.poster_path, 'w342');
 
   return (
     <div
@@ -51,6 +51,8 @@ export const TmdbPosterCard: React.FC<TmdbPosterCardProps> = ({
           alt={title}
           onError={() => setImageError(true)}
           loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
 

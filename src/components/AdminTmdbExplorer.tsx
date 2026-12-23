@@ -303,7 +303,7 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
       }
     } else {
       // Brand new item: supply standard defaults
-      setFormStreamUrl('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4');
+      setFormStreamUrl('https://media.w3.org/2010/05/bunny/trailer.mp4');
       setFormLowVideoUrl('');
       setFormHdVideoUrl('');
       setFormUmusobanuzi('Junior Giti');

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Play, Plus, Check, Info, Volume2, VolumeX, Sparkles, Star, Film, Flame } from 'lucide-react';
 import { MediaItem } from '../types';
 import { InSiteTrailerModal } from './InSiteTrailerModal';
+import { extractYouTubeVideoId } from '../utils/trailerUtils';
 
 interface HeroBannerProps {
   items: MediaItem[];
@@ -39,12 +40,16 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   if (!currentItem) return null;
 
   const isInWatchlist = (watchlist || []).includes(currentItem.id);
+  const isDirectVideoTrailer =
+    Boolean(currentItem.trailerUrl && currentItem.trailerUrl.trim().length > 0) &&
+    !extractYouTubeVideoId(currentItem.trailerUrl) &&
+    !currentItem.trailerUrl.includes('vimeo.com');
 
   return (
     <div className="relative w-full h-[80vh] min-h-[550px] max-h-[800px] overflow-hidden bg-slate-950 text-white select-none">
       {/* Background Media Container */}
       <div className="absolute inset-0 z-0">
-        {isPlayingVideo && currentItem.trailerUrl && currentItem.trailerUrl.trim().length > 0 ? (
+        {isPlayingVideo && isDirectVideoTrailer ? (
           <video
             key={currentItem.id}
             src={currentItem.trailerUrl}
@@ -177,7 +182,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             </button>
 
             {/* Audio Toggle */}
-            {currentItem.trailerUrl && (
+            {isDirectVideoTrailer && (
               <button
                 onClick={() => setIsMuted(!isMuted)}
                 className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white transition-all ml-auto md:ml-0 cursor-pointer"
@@ -209,6 +214,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           isOpen={isTrailerModalOpen}
           onClose={() => setIsTrailerModalOpen(false)}
           title={currentItem.title}
+          year={currentItem.releaseYear}
+          mediaType={currentItem.type === 'series' ? 'tv' : 'movie'}
           trailerUrl={currentItem.trailerUrl}
           posterUrl={currentItem.bannerUrl}
           onWatchFullMovie={() => {

@@ -6,6 +6,12 @@ import {
   setDoc,
   deleteDoc,
   onSnapshot,
+  query,
+  where,
+  orderBy,
+  limit,
+  startAfter,
+  documentId,
   handleFirestoreError,
   OperationType
 } from './firebase';
@@ -20,6 +26,7 @@ import {
   getDeletedChannelIds
 } from './contentStorage';
 import { INITIAL_TV_CHANNELS } from '../data/mockData';
+import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from './tmdbService';
 
 const MOVIES_COLLECTION = 'movies';
 const CHANNELS_COLLECTION = 'channels';
@@ -83,7 +90,7 @@ export async function saveMovieToFirestore(payload: UploadMoviePayload): Promise
       countryCode: 'RW',
       category: payload.type_category || 'Agasobanuye',
       language: 'Kinyarwanda',
-      poster: payload.posterUrl || payload.logoUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+      poster: payload.posterUrl || payload.logoUrl || NO_POSTER_PLACEHOLDER,
       logo: payload.logoUrl || payload.posterUrl,
       description: payload.description || `${payload.title} - Agasobanuye translated by ${payload.umusobanuzi || 'Top Umusobanuzi'}`,
       streamUrl: payload.videoUrl,
@@ -111,7 +118,7 @@ export async function saveMovieToFirestore(payload: UploadMoviePayload): Promise
       countryCode: 'RW',
       category: payload.type_category || 'Agasobanuye',
       language: 'Kinyarwanda',
-      poster: payload.posterUrl || payload.logoUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+      poster: payload.posterUrl || payload.logoUrl || NO_POSTER_PLACEHOLDER,
       logo: payload.logoUrl || payload.posterUrl,
       description: payload.description || `${payload.title} - Agasobanuye`,
       streamUrl: payload.videoUrl,
@@ -129,12 +136,74 @@ export async function saveMovieToFirestore(payload: UploadMoviePayload): Promise
   }
 }
 
+const DEFAULT_MOVIES_LIMIT = 50;
+const DEFAULT_CHANNELS_LIMIT = 25;
+
 /**
- * Fetches all uploaded movies from Firestore.
+ * Fetches a bounded, deterministically ordered page of uploaded movies from Firestore.
  */
-export async function getMoviesFromFirestore(): Promise<MediaItem[]> {
+export async function getMoviesPageFromFirestore(
+  pageSize: number = 24,
+  cursor?: any
+): Promise<{ items: MediaItem[]; lastDoc: any | null; hasMore: boolean }> {
+  const safeSize = Math.max(1, Math.min(pageSize, 50));
   try {
-    const colRef = collection(db, MOVIES_COLLECTION);
+    const constraints = [
+      where('isEnabled', '==', true),
+      orderBy('updatedAt', 'desc'),
+      orderBy(documentId()),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(safeSize),
+    ];
+    const snap = await getDocs(query(collection(db, MOVIES_COLLECTION), ...constraints));
+    const items: MediaItem[] = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() as UploadMoviePayload;
+      const mediaItem: MediaItem = {
+        id: data.id,
+        title: data.title,
+        type: (data.type as any) || 'movie',
+        posterUrl: data.posterUrl || data.logoUrl || NO_POSTER_PLACEHOLDER,
+        backdropUrl: data.backdropUrl || data.posterUrl || data.logoUrl || NO_BACKDROP_PLACEHOLDER,
+        logoUrl: data.logoUrl || data.posterUrl,
+        videoUrl: data.videoUrl,
+        streamUrl: data.videoUrl,
+        description: data.description || `${data.title} - Agasobanuye translated by ${data.umusobanuzi || 'Top Umusobanuzi'}`,
+        releaseYear: data.year || new Date().getFullYear(),
+        rating: data.rating || 9.2,
+        genres: data.genres && data.genres.length > 0 ? data.genres : [data.type_category || 'Action'],
+        isRwandan: true,
+        isAfrican: true,
+        isAgasobanuye: true,
+        director: data.umusobanuzi || 'Agasobanuye',
+        duration: data.duration || '01:43:10'
+      };
+      (mediaItem as any).umusobanuzi = data.umusobanuzi || 'Agasobanuye';
+      (mediaItem as any).type_category = data.type_category || 'Action';
+      (mediaItem as any).isHeroFeatured = data.isHeroFeatured ?? true;
+      items.push(mediaItem);
+    });
+    const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    return { items, lastDoc, hasMore: snap.docs.length === safeSize };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, MOVIES_COLLECTION);
+    return { items: [], lastDoc: null, hasMore: false };
+  }
+}
+
+/**
+ * Fetches a bounded set of uploaded movies from Firestore (capped to avoid unbounded reads).
+ */
+export async function getMoviesFromFirestore(maxItems: number = DEFAULT_MOVIES_LIMIT): Promise<MediaItem[]> {
+  try {
+    const safeLimit = Math.max(1, Math.min(maxItems, 100));
+    const colRef = query(
+      collection(db, MOVIES_COLLECTION),
+      where('isEnabled', '==', true),
+      orderBy('updatedAt', 'desc'),
+      orderBy(documentId()),
+      limit(safeLimit)
+    );
     const snapPromise = getDocs(colRef);
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('Firestore timeout fallback')), 3000)
@@ -148,8 +217,8 @@ export async function getMoviesFromFirestore(): Promise<MediaItem[]> {
         id: data.id,
         title: data.title,
         type: (data.type as any) || 'movie',
-        posterUrl: data.posterUrl || data.logoUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-        backdropUrl: data.backdropUrl || data.posterUrl || data.logoUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+        posterUrl: data.posterUrl || data.logoUrl || NO_POSTER_PLACEHOLDER,
+        backdropUrl: data.backdropUrl || data.posterUrl || data.logoUrl || NO_BACKDROP_PLACEHOLDER,
         logoUrl: data.logoUrl || data.posterUrl,
         videoUrl: data.videoUrl,
         streamUrl: data.videoUrl,
@@ -186,9 +255,19 @@ export async function getMoviesFromFirestore(): Promise<MediaItem[]> {
 /**
  * Subscribes to real-time updates for movies from Firestore.
  */
-export function subscribeToFirestoreMovies(onUpdate: (movies: MediaItem[]) => void): () => void {
+export function subscribeToFirestoreMovies(
+  onUpdate: (movies: MediaItem[]) => void,
+  maxItems: number = DEFAULT_MOVIES_LIMIT
+): () => void {
   try {
-    const colRef = collection(db, MOVIES_COLLECTION);
+    const safeLimit = Math.max(1, Math.min(maxItems, 100));
+    const colRef = query(
+      collection(db, MOVIES_COLLECTION),
+      where('isEnabled', '==', true),
+      orderBy('updatedAt', 'desc'),
+      orderBy(documentId()),
+      limit(safeLimit)
+    );
     const unsubscribe = onSnapshot(
       colRef,
       (snapshot) => {
@@ -199,8 +278,8 @@ export function subscribeToFirestoreMovies(onUpdate: (movies: MediaItem[]) => vo
             id: data.id,
             title: data.title,
             type: (data.type as any) || 'movie',
-            posterUrl: data.posterUrl || data.logoUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-            backdropUrl: data.backdropUrl || data.posterUrl || data.logoUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+            posterUrl: data.posterUrl || data.logoUrl || NO_POSTER_PLACEHOLDER,
+            backdropUrl: data.backdropUrl || data.posterUrl || data.logoUrl || NO_BACKDROP_PLACEHOLDER,
             logoUrl: data.logoUrl || data.posterUrl,
             videoUrl: data.videoUrl,
             streamUrl: data.videoUrl,
@@ -339,9 +418,19 @@ export async function saveChannelToFirestore(channel: TvChannel): Promise<boolea
 /**
  * Subscribes to real-time updates for TV Channels from Firestore.
  */
-export function subscribeToFirestoreChannels(onUpdate: (channels: TvChannel[]) => void): () => void {
+export function subscribeToFirestoreChannels(
+  onUpdate: (channels: TvChannel[]) => void,
+  maxItems: number = DEFAULT_CHANNELS_LIMIT
+): () => void {
   try {
-    const colRef = collection(db, CHANNELS_COLLECTION);
+    const safeLimit = Math.max(1, Math.min(maxItems, 50));
+    const colRef = query(
+      collection(db, CHANNELS_COLLECTION),
+      where('isEnabled', '==', true),
+      orderBy('updatedAt', 'desc'),
+      orderBy(documentId()),
+      limit(safeLimit)
+    );
     const unsubscribe = onSnapshot(
       colRef,
       (snapshot) => {

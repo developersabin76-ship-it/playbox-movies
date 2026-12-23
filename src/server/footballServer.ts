@@ -12,6 +12,18 @@ const RAPIDAPI_KEY = (envKey && envKey.length > 25 && !envKey.includes('@')) ? e
 const RAPIDAPI_HOST = (envHost && envHost.includes('rapidapi.com')) ? envHost : DEFAULT_HOST;
 const BASE_URL = `https://${RAPIDAPI_HOST}`;
 
+/**
+ * Server-only helper to keep existing configured providers online when env vars are not yet set.
+ * Never exposed to the browser or console logs.
+ */
+export function getLegacyFootballCreds() {
+  return {
+    rapidApiKey: RAPIDAPI_KEY,
+    rapidApiHost: RAPIDAPI_HOST,
+    footballDataToken: FOOTBALL_DATA_TOKEN,
+  };
+}
+
 // In-memory cache & rate-limit cooldown to prevent exhausting API rate limits
 const cache = new Map<string, { timestamp: number; data: any }>();
 const CACHE_TTL_LIVE_MS = 5 * 60 * 1000; // 5 minutes for live scores
@@ -28,56 +40,8 @@ const getHeaders = () => ({
   'x-rapidapi-ua': 'RapidAPI-Playground'
 });
 
-// Curated fallbacks for top leagues when external service is offline or rate-limited
-export const FALLBACK_MATCHES = [
-  {
-    id: 9001,
-    leagueId: 42,
-    leagueName: 'UEFA Champions League',
-    time: '21:00 CAT',
-    status: 'LIVE',
-    minute: "72'",
-    home: { id: 8633, name: 'Real Madrid', score: 2, logo: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=120&q=80' },
-    away: { id: 8456, name: 'Manchester City', score: 1, logo: 'https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=120&q=80' },
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    commentaryLanguage: 'Kinyarwanda Direct (Radio 1 & TV10)'
-  },
-  {
-    id: 9002,
-    leagueId: 47,
-    leagueName: 'Premier League',
-    time: '18:30 CAT',
-    status: 'LIVE',
-    minute: "44'",
-    home: { id: 9825, name: 'Arsenal', score: 3, logo: 'https://images.unsplash.com/photo-1517466787929-bc90951d0974?auto=format&fit=crop&w=120&q=80' },
-    away: { id: 8455, name: 'Chelsea', score: 0, logo: 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=120&q=80' },
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-    commentaryLanguage: 'Kinyarwanda Direct (Flash FM & RBA)'
-  },
-  {
-    id: 9003,
-    leagueId: 999,
-    leagueName: 'Rwanda Premier League',
-    time: '15:00 CAT',
-    status: 'LIVE',
-    minute: "85'",
-    home: { id: 7001, name: 'APR FC', score: 1, logo: 'https://images.unsplash.com/photo-1560272564-c83b66b1ad12?auto=format&fit=crop&w=120&q=80' },
-    away: { id: 7002, name: 'Rayon Sports', score: 1, logo: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=120&q=80' },
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    commentaryLanguage: 'Kinyarwanda Direct (Isango Star)'
-  },
-  {
-    id: 9004,
-    leagueId: 87,
-    leagueName: 'Spanish La Liga',
-    time: '22:00 CAT',
-    status: 'UPCOMING',
-    home: { id: 8634, name: 'Barcelona', score: 0, logo: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=120&q=80' },
-    away: { id: 9906, name: 'Atletico Madrid', score: 0, logo: 'https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=120&q=80' },
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    commentaryLanguage: 'Kinyarwanda & French'
-  }
-];
+// Fake fallback matches permanently removed — never invent scores or fixtures.
+export const FALLBACK_MATCHES: any[] = [];
 
 /**
  * Normalizes an API match into a clean, uniform match object
@@ -119,7 +83,7 @@ function normalizeMatch(m: any, defaultLeagueName = 'Global Football League') {
     },
     scoreStr: m.status?.scoreStr || (homeScore !== undefined && awayScore !== undefined ? `${homeScore} - ${awayScore}` : 'VS'),
     tournamentStage: m.tournamentStage,
-    streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+    streamUrl: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
     commentaryLanguage: 'Kinyarwanda (Direct Audio Feed) & English',
     serverCount: 4
   };
@@ -192,7 +156,7 @@ async function getFootballDataOrgFallbackMatches(onlyLive = false) {
             score: typeof awayScore === 'number' ? awayScore : undefined,
             logo: m.awayTeam?.crest || ''
           },
-          streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+          streamUrl: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
           commentaryLanguage: 'Live Match Center (football-data.org)',
           serverCount: 3,
           provider: 'football-data.org'
@@ -538,7 +502,7 @@ export async function handleFootballDataOrgMatches(req: Request, res: Response) 
           logo: m.awayTeam?.crest || ''
         },
         scoreStr: homeScore !== undefined && awayScore !== undefined ? `${homeScore} - ${awayScore}` : 'VS',
-        streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+        streamUrl: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
         commentaryLanguage: 'Live Match Center (football-data.org)',
         serverCount: 3,
         provider: 'football-data.org'
@@ -564,17 +528,12 @@ export async function handleFootballDataOrgMatches(req: Request, res: Response) 
       });
     }
     return res.json({
-      status: 'fallback',
+      status: 'unavailable',
       provider: 'football-data.org',
-      count: FALLBACK_MATCHES.length,
-      matches: FALLBACK_MATCHES.map((m) => ({
-        ...m,
-        apiStatus: m.status,
-        utcDate: new Date().toISOString(),
-        provider: 'fallback'
-      })),
-      isFallback: true,
-      error: err.message,
+      count: 0,
+      matches: [],
+      isFallback: false,
+      error: 'Provider temporarily unavailable',
       timestamp: Date.now()
     });
   }

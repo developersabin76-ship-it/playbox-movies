@@ -16,7 +16,7 @@ import {
 import { MovieItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { updateWatchHistoryProgress, addDownloadItem } from '../services/contentStorage';
-import { getInSiteTrailerStream } from '../utils/trailerUtils';
+import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
 
 interface MovieWatchPageProps {
   movie: MovieItem;
@@ -43,7 +43,7 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
 
-  const trailerStream = getInSiteTrailerStream(movie.trailerUrl || (movie as any).trailer || movie.videoUrl);
+  const rawTrailerUrl = movie.trailerUrl || (movie as any).trailer || '';
 
   // Subscription entitlement check
   const isSubscribed = Boolean(
@@ -105,48 +105,55 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
     <div className="min-h-screen bg-[#070b14] text-white pb-20 pt-4 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto select-none">
       
       {/* Top Header Navigation */}
-      <div className="flex items-center justify-between gap-4 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
         <button
+          type="button"
           onClick={onBack}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-all text-xs font-bold"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-all text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 text-blue-400" />
-          <span>Back to Catalog</span>
+          <span>Back</span>
         </button>
 
         <div className="flex items-center gap-2">
           {/* Trailer Preview Toggle */}
           <button
+            type="button"
             onClick={() => setIsPlayingTrailer(!isPlayingTrailer)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            aria-label={isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}
+            className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               isPlayingTrailer
                 ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/30'
                 : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white hover:border-cyan-500/40'
             }`}
           >
-            <Film className="w-3.5 h-3.5 text-cyan-400" />
+            <Film className="w-4 h-4 text-cyan-400" />
             <span className="hidden sm:inline">{isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}</span>
           </button>
 
           {/* Watchlist Toggle */}
           <button
+            type="button"
             onClick={() => onToggleWatchlist(movie.id)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 ${
+            aria-label={isWatchlisted ? 'Remove from watchlist' : 'Add to watchlist'}
+            className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               isWatchlisted
                 ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-900/40'
                 : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white'
             }`}
           >
-            {isWatchlisted ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
+            {isWatchlisted ? <Check className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
             <span className="hidden sm:inline">{isWatchlisted ? 'In My List' : '+ My List'}</span>
           </button>
 
           {/* Share Button */}
           <button
+            type="button"
             onClick={handleShare}
-            className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5"
+            aria-label="Share movie"
+            className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5 text-blue-400" />
+            <Share2 className="w-4 h-4 text-blue-400" />
             <span className="hidden sm:inline">{isCopiedShare ? 'Copied!' : 'Share'}</span>
           </button>
         </div>
@@ -165,28 +172,19 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
                 <span>Return to Full Movie</span>
               </button>
             </div>
-            <div className="absolute top-4 right-4 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-              STREAMED IN LIONEL STREAM
+            <div className="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider hidden sm:flex items-center gap-1 shadow">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+              PLAYBOX TRAILER
             </div>
-            {trailerStream.isEmbed ? (
-              <iframe
-                src={trailerStream.src}
-                title={`${movie.title} Trailer`}
-                className="w-full h-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : (
-              <video
-                src={trailerStream.src}
-                poster={movie.backdropUrl || movie.posterUrl}
-                controls
-                autoPlay
-                playsInline
-                className="w-full h-full object-contain"
-              />
-            )}
+            <InSiteYouTubeTrailer
+              title={movie.title}
+              year={movie.year}
+              tmdbId={(movie as any).tmdb_id || (movie.id?.startsWith('tmdb_') ? movie.id.replace('tmdb_', '') : undefined)}
+              mediaType="movie"
+              initialTrailerUrl={rawTrailerUrl}
+              posterUrl={movie.backdropUrl || movie.posterUrl}
+              autoplay={true}
+            />
           </div>
         ) : isMovieLocked ? (
           <div className="absolute inset-0 z-30 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">

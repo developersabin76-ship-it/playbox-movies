@@ -16,11 +16,17 @@ import { SubscriptionModal } from './components/SubscriptionModal';
 import { MovieDetailsModal } from './components/MovieDetailsModal';
 import { CommunityChatModal } from './components/CommunityChatModal';
 import { DeveloperPortalModal } from './components/DeveloperPortalModal';
-import { LiveMatchesPage } from './components/LiveMatchesPage';
+import { FootballPortal, FootballSectionId } from './components/FootballPortal';
 import { RequestMovieModal } from './components/RequestMovieModal';
 import { Footer } from './components/Footer';
 import { MediaCoreLoading } from './components/MediaCoreLoading';
 import { ThreeDCinemaStage, StageModelId } from './components/ThreeDCinemaStage';
+import { FirebaseAuthModal } from './components/FirebaseAuthModal';
+import { OnboardingWizardModal } from './components/OnboardingWizardModal';
+import { FirebaseAccountPage } from './components/FirebaseAccountPage';
+import { useAuth } from './context/AuthContext';
+import { useRadio } from './context/RadioContext';
+import { RadioMiniPlayer } from './components/RadioMiniPlayer';
 
 // Types & Data services
 import {
@@ -55,10 +61,21 @@ import {
 } from './services/contentStorage';
 
 export default function App() {
+  const {
+    firebaseUser,
+    profile: authProfile,
+    toggleWatchlist: syncCloudWatchlist,
+    recordViewingProgress: syncCloudProgress,
+  } = useAuth();
+  const { activeStation: activeRadioStation, isMiniDismissed: isRadioMiniDismissed } = useRadio();
+  const [accountViewMode, setAccountViewMode] = useState<'firebase' | 'library'>('firebase');
+
   // Central tab navigation state
   const [activeTab, setActiveTab] = useState<
-    'home' | 'movies' | 'series' | 'channels' | 'matches' | 'radio' | 'trending' | 'search' | 'categories' | 'watchlist' | 'account' | 'admin'
+    'home' | 'movies' | 'series' | 'channels' | 'matches' | 'news' | 'radio' | 'trending' | 'search' | 'categories' | 'watchlist' | 'account' | 'admin'
   >('home');
+  const [footballInitialSection, setFootballInitialSection] = useState<FootballSectionId>('home');
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
 
   // Search initial query/category state - default to Movies
   const [searchInitialQuery, setSearchInitialQuery] = useState<string>('');
@@ -152,12 +169,39 @@ export default function App() {
     const updated = toggleWatchlistItem(id);
     setWatchlist(updated);
     setUser((prev) => ({ ...prev, watchlist: updated }));
+    if (firebaseUser) {
+      const movieMatch = movies.find((m) => m.id === id);
+      const seriesMatch = !movieMatch ? series.find((s) => s.id === id) : undefined;
+      const target = movieMatch || seriesMatch;
+      syncCloudWatchlist({
+        itemId: id,
+        itemType: seriesMatch ? 'series' : 'movie',
+        title: target?.title || id,
+        imageUrl: target?.posterUrl || '',
+      }).catch(() => {});
+    }
   };
 
   // Handler to record watch progress
   const handleRecordProgress = (entry: WatchHistoryEntry) => {
     saveWatchHistoryEntry(entry);
     setWatchHistory(getStoredWatchHistory());
+    if (firebaseUser) {
+      syncCloudProgress({
+        contentId: entry.contentId,
+        type: entry.type,
+        title: entry.title,
+        posterUrl: entry.posterUrl || '',
+        videoUrl: entry.videoUrl,
+        seriesId: entry.seriesId,
+        seasonNumber: entry.seasonNumber,
+        episodeNumber: entry.episodeNumber,
+        currentTime: entry.currentTime,
+        duration: entry.duration,
+        progressPercent: entry.progressPercent,
+        lastWatched: entry.lastWatched || new Date().toISOString(),
+      }).catch(() => {});
+    }
   };
 
   // Handler to download item
@@ -187,6 +231,18 @@ export default function App() {
     ...series.filter((s) => watchlist.includes(s.id))
   ], [movies, series, watchlist]);
 
+  // Reflect signed-in Firebase profile in header/mobile user displays without breaking guest state
+  const effectiveUser: UserProfile = useMemo(() => {
+    if (!firebaseUser) return user;
+    return {
+      ...user,
+      id: firebaseUser.uid,
+      name: authProfile?.displayName || firebaseUser.displayName || user.name,
+      email: firebaseUser.email || user.email,
+      avatar: authProfile?.photoURL || firebaseUser.photoURL || user.avatar,
+    };
+  }, [firebaseUser, authProfile, user]);
+
   return (
     <div className="relative min-h-screen bg-[#090d18] text-slate-100 font-sans selection:bg-[#7c94ff] selection:text-slate-950 overflow-x-hidden flex flex-col select-none rwanda-ambient-bg">
       
@@ -195,7 +251,16 @@ export default function App() {
           ========================================== */}
       <Header
         activeTab={activeTab}
-        setActiveTab={(tab) => setActiveTab(tab as any)}
+        setActiveTab={(tab) => {
+          if (tab === 'matches') {
+            setFootballInitialSection('home');
+            setSelectedMatchId(null);
+          } else if (tab === 'news') {
+            setFootballInitialSection('news');
+            setSelectedMatchId(null);
+          }
+          setActiveTab(tab as any);
+        }}
         searchQuery={headerSearchQuery}
         onSearchChange={(q) => setHeaderSearchQuery(q)}
         onSearchSubmit={(q) => {
@@ -210,7 +275,7 @@ export default function App() {
         onOpenDeveloper={() => setIsDeveloperPortalOpen(true)}
         onOpenRequestModal={() => setIsRequestModalOpen(true)}
         onReplayIntro={handleReplayIntro}
-        user={user}
+        user={effectiveUser}
         watchlistCount={watchlist.length}
         notifications={notifications}
       />
@@ -220,10 +285,20 @@ export default function App() {
           ========================================== */}
       <SideDock
         activeTab={activeTab}
-        setActiveTab={(tab) => setActiveTab(tab as any)}
+        setActiveTab={(tab) => {
+          if (tab === 'matches') {
+            setFootballInitialSection('home');
+            setSelectedMatchId(null);
+          } else if (tab === 'news') {
+            setFootballInitialSection('news');
+            setSelectedMatchId(null);
+          }
+          setActiveTab(tab as any);
+        }}
         onOpenSearch={() => handleOpenSearch('Movies')}
         onOpenChat={() => setIsChatOpen(true)}
         onOpenSettings={() => setIsSettingsModalOpen(true)}
+        onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
         onOpen3DStage={() =>
           setThreeDStageState({
             isOpen: true,
@@ -235,7 +310,13 @@ export default function App() {
       {/* ==========================================
           3. MAIN CONTENT ROUTER & VIEWPORT
           ========================================== */}
-      <main className="flex-1 w-full transition-all pl-0 md:pl-[72px] pb-20 md:pb-0">
+      <main
+        className={`flex-1 w-full transition-all pl-0 md:pl-[108px] md:pb-0 ${
+          activeRadioStation && !isRadioMiniDismissed && activeTab !== 'radio'
+            ? 'pb-[calc(142px+env(safe-area-inset-bottom,0px))] md:pb-24'
+            : 'pb-[calc(76px+env(safe-area-inset-bottom,0px))]'
+        }`}
+      >
         
         {/* VIEW 1: HOME STREAMING HUB */}
         {activeTab === 'home' && (
@@ -267,7 +348,21 @@ export default function App() {
             onOpenSearch={() => handleOpenSearch('Movies')}
             onToggleWatchlist={handleToggleWatchlist}
             onQuickPreview={(item) => setPreviewQuickItem(item)}
-            onOpenMatches={() => setActiveTab('matches')}
+            onOpenMatches={(section) => {
+              setFootballInitialSection((section as FootballSectionId) || 'home');
+              setSelectedMatchId(null);
+              setActiveTab('matches');
+            }}
+            onOpenMatchId={(matchId) => {
+              setFootballInitialSection('home');
+              setSelectedMatchId(matchId);
+              setActiveTab('matches');
+            }}
+            onOpenNews={() => {
+              setFootballInitialSection('news');
+              setSelectedMatchId(null);
+              setActiveTab('news');
+            }}
             onOpenRadio={() => setActiveTab('radio')}
             onViewAllMovies={() => setActiveTab('movies')}
             onViewAllSeries={() => setActiveTab('series')}
@@ -285,9 +380,15 @@ export default function App() {
           />
         )}
 
-        {/* VIEW 2B: LIVE FOOTBALL & SPORTS BROADCAST (IMIKINO YA NONE LIVE) */}
-        {activeTab === 'matches' && (
-          <LiveMatchesPage onBack={() => setActiveTab('home')} />
+        {/* VIEW 2B: AGASOBANUYE FOOTBALL PORTAL & NEWS */}
+        {(activeTab === 'matches' || activeTab === 'news') && (
+          <FootballPortal
+            initialSection={activeTab === 'news' ? 'news' : footballInitialSection}
+            initialMatchId={selectedMatchId}
+            onClearInitialMatch={() => setSelectedMatchId(null)}
+            onBack={() => setActiveTab('home')}
+            onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
+          />
         )}
 
         {/* VIEW 3: SEARCH & MOVIES SPLIT VIEW */}
@@ -340,6 +441,7 @@ export default function App() {
                 channels={channels}
                 user={user}
                 initialCategory="Movies"
+                moviesOnly={true}
                 onSelectMovie={(movie) => {
                   setSelectedMovie(movie);
                 }}
@@ -404,28 +506,59 @@ export default function App() {
           />
         )}
 
-        {/* VIEW 7: USER ACCOUNT, SUBSCRIPTION & WATCHLIST DASHBOARD */}
+        {/* VIEW 7: USER ACCOUNT, PERSONALIZATION, SUBSCRIPTION & WATCHLIST DASHBOARD */}
         {(activeTab === 'account' || activeTab === 'watchlist') && (
-          <UserAccountDashboard
-            user={user}
-            watchHistory={watchHistory}
-            watchlistItems={watchlistFullItems}
-            downloads={downloads}
-            notifications={notifications}
-            onSelectMovie={(mov) => {
-              setSelectedMovie(mov);
-              setActiveTab('movies');
-            }}
-            onSelectSeries={(ser, seaNum = 1, epNum = 1) => {
-              setSelectedSeries(ser);
-              setSelectedSeasonNumber(seaNum);
-              setSelectedEpisodeNumber(epNum);
-              setActiveTab('series');
-            }}
-            onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
-            onRefreshData={refreshAppData}
-            onToggleWatchlist={handleToggleWatchlist}
-          />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#091228] border border-white/10 w-full sm:w-auto sm:inline-flex">
+              <button
+                type="button"
+                onClick={() => setAccountViewMode('firebase')}
+                className={`flex-1 sm:flex-initial min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  accountViewMode === 'firebase'
+                    ? 'bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.35)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Account &amp; Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountViewMode('library')}
+                className={`flex-1 sm:flex-initial min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  accountViewMode === 'library'
+                    ? 'bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.35)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Plans &amp; Downloads
+              </button>
+            </div>
+
+            {accountViewMode === 'firebase' ? (
+              <FirebaseAccountPage onOpenAdmin={() => setActiveTab('admin')} />
+            ) : (
+              <UserAccountDashboard
+                user={effectiveUser}
+                watchHistory={watchHistory}
+                watchlistItems={watchlistFullItems}
+                downloads={downloads}
+                notifications={notifications}
+                onSelectMovie={(mov) => {
+                  setSelectedMovie(mov);
+                  setActiveTab('movies');
+                }}
+                onSelectSeries={(ser, seaNum = 1, epNum = 1) => {
+                  setSelectedSeries(ser);
+                  setSelectedSeasonNumber(seaNum);
+                  setSelectedEpisodeNumber(epNum);
+                  setActiveTab('series');
+                }}
+                onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
+                onRefreshData={refreshAppData}
+                onToggleWatchlist={handleToggleWatchlist}
+              />
+            )}
+          </div>
         )}
 
         {/* VIEW 8: ADMIN CONTROL DASHBOARD */}
@@ -458,16 +591,30 @@ export default function App() {
 
       </main>
 
+      {/* Persistent Global Radio Mini-Player */}
+      {activeTab !== 'admin' && (
+        <RadioMiniPlayer
+          hideOnRadioPage={activeTab === 'radio'}
+          onOpenRadioPage={() => setActiveTab('radio')}
+        />
+      )}
+
       {/* ==========================================
           4. MOBILE FOOTER NAVIGATION (HORIZONTAL BOTTOM TAB FOR PHONES)
           ========================================== */}
       {activeTab !== 'admin' && (
         <MobileFooterNav
           activeTab={activeTab}
-          setActiveTab={(tab) => setActiveTab(tab as any)}
+          setActiveTab={(tab) => {
+            if (tab === 'matches') {
+              setFootballInitialSection('home');
+              setSelectedMatchId(null);
+            }
+            setActiveTab(tab as any);
+          }}
           onOpenSettings={() => setIsSettingsModalOpen(true)}
           onOpenSearch={() => handleOpenSearch('All')}
-          user={user}
+          user={effectiveUser}
           watchlistCount={watchlist.length}
         />
       )}
@@ -532,7 +679,7 @@ export default function App() {
         isOpen={isChatOpen}
         onClose={() => setIsChatOpen(false)}
         user={user}
-        currentTitle={selectedMovie?.title || selectedChannel?.name || 'MediaCoreTV'}
+        currentTitle={selectedMovie?.title || selectedChannel?.name || 'PLAYBOX'}
       />
 
       {/* Request Movie Modal ("Saba Filime" - Agasobanuye Free Feature) */}
@@ -555,13 +702,19 @@ export default function App() {
         onClose={() => setThreeDStageState((prev) => ({ ...prev, isOpen: false }))}
       />
 
+      {/* Firebase Authentication Modal (Google + Email/Password + Forgot Password) */}
+      <FirebaseAuthModal />
+
+      {/* 7-Step Personalization Onboarding Wizard */}
+      <OnboardingWizardModal channels={channels} />
+
       {/* ==========================================
-          6. MEDIACORETV PREMIUM LOADING ANIMATION OVERLAY
+          6. PLAYBOX LIGHTWEIGHT STARTUP ANIMATION
           ========================================== */}
       <MediaCoreLoading
         isOpen={isLoading}
         onComplete={handleCompleteLoading}
-        minDuration={2400}
+        minDuration={1650}
         tagline="STREAM • WATCH • ENJOY"
         allowSkip={true}
       />

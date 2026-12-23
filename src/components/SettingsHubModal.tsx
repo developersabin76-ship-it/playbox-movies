@@ -800,7 +800,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
               <div className="space-y-6">
                 <div className="pb-3 border-b border-slate-800">
                   <h4 className="text-sm font-black text-white uppercase tracking-wider">
-                    Ibyerekeye Lionel Stream (About & Support)
+                    About PLAYBOX & Support
                   </h4>
                   <p className="text-xs text-slate-400">Customer assistance, contact info, and terms.</p>
                 </div>
@@ -808,13 +808,13 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 <div className="space-y-4 text-xs text-slate-300">
                   <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-white font-bold block text-sm">MediaCoreTV — Rwanda HD Cinema</span>
+                      <span className="text-white font-bold block text-sm">PLAYBOX — Movies, TV, Radio & Football</span>
                       <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-black uppercase border border-cyan-500/40">
                         STREAM • WATCH • ENJOY
                       </span>
                     </div>
                     <p className="text-slate-400">
-                      Version 4.2.0 • Ultra-fast HD HLS engine with Rwandan Agasobanuye translations.
+                      Version 4.2.0 • Fast HD streaming engine with live TV, FM radio, football, and Agasobanuye.
                     </p>
                     {onReplayIntro && (
                       <button
@@ -825,7 +825,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                         }}
                         className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600 text-slate-950 font-black text-xs hover:opacity-90 transition-opacity flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-500/20"
                       >
-                        <Sparkles className="w-4 h-4" /> Replay MediaCoreTV Intro Animation
+                        <Sparkles className="w-4 h-4" /> Replay PLAYBOX Intro Animation
                       </button>
                     )}
                   </div>

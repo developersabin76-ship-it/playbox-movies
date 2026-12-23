@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { PlayBoxLoader } from './PlayBoxLoader';
 import {
   Tv,
   Users,
@@ -24,8 +25,10 @@ interface LiveTVPageProps {
   onBack?: () => void;
 }
 
+const EMPTY_TV_CHANNELS: TVChannelItem[] = [];
+
 export const LiveTVPage: React.FC<LiveTVPageProps> = ({
-  channels = [],
+  channels = EMPTY_TV_CHANNELS,
   initialChannelId,
 }) => {
   const [iptvChannels, setIptvChannels] = useState<TVChannelItem[]>([]);
@@ -46,15 +49,40 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
     return [...curatedHttps, ...extraIptv];
   }, [channels, iptvChannels]);
 
+  const initialRwandaChannel = useMemo(() => {
+    const curatedHttps = channels.filter(
+      (c) => typeof c.streamUrl === 'string' && c.streamUrl.startsWith('https://')
+    );
+    return (
+      curatedHttps.find(
+        (c) =>
+          (c.countryCode || '').toUpperCase() === 'RW' ||
+          (c.country || '').toLowerCase().includes('rwanda')
+      ) || curatedHttps[0]
+    );
+  }, [channels]);
+
   const [selectedChannelId, setSelectedChannelId] = useState<string>(
-    initialChannelId || channels[0]?.id || ''
+    initialChannelId || initialRwandaChannel?.id || ''
   );
-  const [quickFilter, setQuickFilter] = useState<'RW' | 'SPORTS' | 'ALL'>('ALL');
-  const [selectedCountry, setSelectedCountry] = useState<string>('ALL');
+  const [quickFilter, setQuickFilter] = useState<'RW' | 'SPORTS' | 'ALL'>('RW');
+  const [selectedCountry, setSelectedCountry] = useState<string>('RW');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [favorites, setFavorites] = useState<string[]>([]);
   const [streamPlaybackError, setStreamPlaybackError] = useState<string | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const loadIptvFeed = async () => {
     setIsLoadingIptv(true);
@@ -63,7 +91,13 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
       const res = await fetchIptvOrgChannels();
       setIptvChannels(res.channels);
       if (!selectedChannelId && res.channels.length > 0) {
-        setSelectedChannelId(res.channels[0].id);
+        const rwFirst =
+          res.channels.find(
+            (c) =>
+              (c.countryCode || '').toUpperCase() === 'RW' ||
+              (c.country || '').toLowerCase().includes('rwanda')
+          ) || res.channels[0];
+        setSelectedChannelId(rwFirst.id);
       }
     } catch (err: any) {
       setIptvError(err?.message || 'Unable to load public IPTV channel list');
@@ -171,9 +205,8 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
 
   if (!activeChannel && isLoadingIptv) {
     return (
-      <div className="min-h-[500px] flex flex-col items-center justify-center gap-3 text-slate-300">
-        <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
-        <p className="text-sm font-semibold">Loading live HTTPS channels from iptv-org...</p>
+      <div className="min-h-[500px] flex flex-col items-center justify-center">
+        <PlayBoxLoader label="Loading live TV channels..." />
       </div>
     );
   }
@@ -194,7 +227,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
   }
 
   return (
-    <div className="w-full max-w-[1650px] mx-auto px-3 sm:px-6 lg:px-8 lg:pl-16 py-6 space-y-6 select-none">
+    <div className="w-full max-w-[1650px] mx-auto px-3 sm:px-5 lg:px-6 py-4 space-y-5 select-none">
       {/* Top Header Row with Search Bar, Filter Buttons & Dropdowns */}
       <div className="space-y-4 border-b border-cyan-900/40 pb-5">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -203,15 +236,15 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
               <div className="w-9 h-9 rounded-2xl bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center">
                 <Tv className="w-4 h-4 text-cyan-400" />
               </div>
-              <h1 className="text-xl sm:text-2xl font-black text-white tracking-wide">
-                TELEVIZIYO LIVE / IPTV-ORG STREAMING
+              <h1 className="text-lg sm:text-2xl font-black text-white tracking-wide break-words">
+                LIVE TV &amp; IPTV
               </h1>
               <span className="text-xs font-mono font-bold text-cyan-300 tabular-nums">
-                {allChannels.length.toLocaleString()} HTTPS CHANNELS
+                {allChannels.length.toLocaleString()} HTTPS
               </span>
               {isLoadingIptv && (
                 <span className="text-xs text-cyan-400 flex items-center gap-1">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing iptv-org...
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing...
                 </span>
               )}
             </div>
@@ -232,12 +265,13 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                   setSearchQuery(e.target.value);
                   setVisibleLimit(80);
                 }}
-                className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-[#061022] border border-cyan-900/50 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 shadow-inner"
+                className="w-full min-h-[44px] pl-10 pr-10 py-2.5 rounded-xl bg-[#061022] border border-cyan-900/50 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 shadow-inner"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-800 hover:bg-cyan-500 text-slate-300 hover:text-slate-950 transition-colors cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 hover:bg-cyan-500 text-slate-300 hover:text-slate-950 transition-colors cursor-pointer"
+                  aria-label="Clear TV search"
                   title="Clear TV search"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -247,7 +281,8 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
             <button
               onClick={loadIptvFeed}
               disabled={isLoadingIptv}
-              className="p-2.5 rounded-xl bg-[#061022] border border-cyan-900/50 hover:border-cyan-400 text-cyan-300 transition-colors cursor-pointer disabled:opacity-50"
+              aria-label="Refresh channels"
+              className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[#061022] border border-cyan-900/50 hover:border-cyan-400 text-cyan-300 transition-colors cursor-pointer disabled:opacity-50"
               title="Refresh iptv-org channels"
             >
               <RefreshCw className={`w-4 h-4 ${isLoadingIptv ? 'animate-spin' : ''}`} />
@@ -275,7 +310,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                     else setSelectedCategory('ALL');
                     setVisibleLimit(80);
                   }}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-black shadow-[0_0_16px_rgba(0,240,255,0.45)]'
                       : 'bg-[#061022] text-slate-300 hover:text-white border border-cyan-900/40 hover:border-cyan-400/50'
@@ -288,7 +323,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
           </div>
 
           {/* Country & Category Dropdowns */}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             <select
               aria-label="Filter by country"
               value={selectedCountry}
@@ -297,7 +332,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 setQuickFilter(e.target.value === 'RW' ? 'RW' : 'ALL');
                 setVisibleLimit(80);
               }}
-              className="px-3 py-2 rounded-xl bg-[#061022] border border-cyan-900/50 text-xs text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
+              className="flex-1 sm:flex-none min-w-[130px] min-h-[44px] px-3 py-2 rounded-xl bg-[#061022] border border-cyan-900/50 text-base sm:text-xs text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
             >
               <option value="ALL">Country: All ({allChannels.length})</option>
               {availableCountries.map(([code, count]) => (
@@ -314,7 +349,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 setSelectedCategory(e.target.value);
                 setVisibleLimit(80);
               }}
-              className="px-3 py-2 rounded-xl bg-[#061022] border border-cyan-900/50 text-xs text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
+              className="flex-1 sm:flex-none min-w-[130px] min-h-[44px] px-3 py-2 rounded-xl bg-[#061022] border border-cyan-900/50 text-base sm:text-xs text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
             >
               <option value="ALL">Category: All Categories</option>
               {availableCategories.map((cat) => (
@@ -340,8 +375,8 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
 
       {/* Main Grid: Left is HLS Video Player + Channel Info; Right is Clickable Channel Sidebar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN (Cols 1-8): LIVE HLS.JS PLAYER & CHANNEL INFO */}
-        <div className="lg:col-span-8 flex flex-col gap-4">
+        {/* LEFT COLUMN (Cols 1-8): FIXED/STICKY LIVE HLS.JS PLAYER & CHANNEL INFO */}
+        <div className="lg:col-span-8 flex flex-col gap-4 lg:sticky lg:top-[84px] lg:self-start">
           <div className="relative rounded-2xl md:rounded-3xl overflow-hidden bg-black aspect-video border border-cyan-500/35 shadow-[0_0_30px_rgba(0,240,255,0.18)]">
             {isHlsStream ? (
               <HLSPlayer
@@ -349,7 +384,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 streamUrl={activeChannel.streamUrl}
                 title={activeChannel.name}
                 poster={activeChannel.logo || activeChannel.logoUrl}
-                autoPlay={true}
+                autoPlay={!isMobileViewport}
                 onErrorChange={(err) => setStreamPlaybackError(err)}
               />
             ) : (
@@ -359,7 +394,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 title={activeChannel.name}
                 subtitle={`Live Broadcast · ${activeChannel.country}`}
                 poster={activeChannel.logo || activeChannel.logoUrl}
-                autoPlay={true}
+                autoPlay={!isMobileViewport}
               />
             )}
 
@@ -367,13 +402,18 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
               <div className="absolute top-3 right-3 z-30 flex items-center gap-2">
                 <button
                   onClick={handleNextWorkingChannel}
-                  className="px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black shadow-lg cursor-pointer"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black shadow-lg cursor-pointer"
                 >
                   Next Channel
                 </button>
               </div>
             )}
           </div>
+          {isMobileViewport && (
+            <p className="text-[11px] text-slate-400 px-1">
+              Tap play to start streaming (mobile data saver). Rotate your phone for landscape fullscreen viewing.
+            </p>
+          )}
 
           {/* Active Channel Details Header */}
           <div className="p-5 rounded-3xl bg-[#060e20] border border-cyan-900/40 shadow-xl flex flex-wrap items-center justify-between gap-4">
@@ -408,13 +448,13 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
             <div className="flex items-center gap-2">
               <button
                 onClick={toggleFavorite}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                   isFavorite
                     ? 'bg-cyan-400 text-slate-950 font-black'
                     : 'bg-slate-950 border border-cyan-900/50 text-slate-300 hover:text-white'
                 }`}
               >
-                <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+                <Star className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
                 <span>{isFavorite ? 'Saved' : 'Favorite'}</span>
               </button>
 
@@ -423,51 +463,30 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                   href={activeChannel.websiteUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3.5 py-2 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-400 hover:text-slate-950 text-xs font-bold transition-all flex items-center gap-1.5"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-400 hover:text-slate-950 text-xs font-bold transition-all flex items-center gap-1.5"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <ExternalLink className="w-4 h-4" />
                   <span className="hidden sm:inline">Official Portal</span>
                 </a>
               )}
             </div>
           </div>
 
-          {/* Current Broadcast Program */}
-          <div className="p-5 rounded-3xl bg-[#060e20]/70 border border-cyan-900/30 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Clock className="w-4 h-4" /> Current Broadcast
-              </span>
-              <span className="font-mono text-slate-400 flex items-center gap-1">
-                <Globe className="w-3.5 h-3.5" /> HTTPS Live Stream
-              </span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-slate-950 border border-cyan-900/40">
-              <p className="text-sm font-bold text-white">
-                {activeChannel.currentProgram || `${activeChannel.name} Live`}
-              </p>
-              {activeChannel.description && (
-                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                  {activeChannel.description}
-                </p>
-              )}
-            </div>
-          </div>
         </div>
 
-        {/* RIGHT COLUMN (Cols 9-12): CLICKABLE CHANNELS GRID / SIDEBAR */}
+        {/* RIGHT COLUMN (Cols 9-12): INDEPENDENTLY SCROLLABLE RWANDAN & GLOBAL CHANNEL LIST */}
         <div className="lg:col-span-4 flex flex-col gap-3 bg-[#060e20] border border-cyan-900/40 rounded-3xl p-4 shadow-2xl">
           <div className="flex items-center justify-between border-b border-cyan-900/30 pb-3">
             <span className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-              <Tv className="w-4 h-4 text-cyan-400" /> Channel Directory
+              <Tv className="w-4 h-4 text-cyan-400" />{' '}
+              {quickFilter === 'RW' ? 'Rwandan Televisions' : 'Channel Directory'}
             </span>
             <span className="text-[11px] text-cyan-400 font-mono font-bold tabular-nums">
               {filteredChannels.length} available
             </span>
           </div>
 
-          <div className="space-y-2 max-h-[660px] overflow-y-auto no-scrollbar pr-1">
+          <div className="space-y-2 max-h-[540px] lg:max-h-[calc(100vh-190px)] overflow-y-auto no-scrollbar pr-1">
             {displayedChannels.length > 0 ? (
               <>
                 {displayedChannels.map((ch) => {
@@ -477,7 +496,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                       type="button"
                       key={ch.id}
                       onClick={() => handleSelectChannel(ch)}
-                      className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 group ${
+                      className={`w-full min-h-[58px] text-left p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 group ${
                         isSelected
                           ? 'bg-gradient-to-r from-[#081d3d] to-[#041128] border-cyan-400 shadow-[0_0_16px_rgba(0,240,255,0.25)]'
                           : 'bg-slate-950/70 border-slate-800/80 hover:border-cyan-500/50 hover:bg-slate-900'
@@ -488,6 +507,8 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                         <img
                           src={ch.logo || ch.logoUrl || '/favicon.svg'}
                           alt={ch.name}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={(e) => {
                             (e.currentTarget as HTMLImageElement).src = '/favicon.svg';

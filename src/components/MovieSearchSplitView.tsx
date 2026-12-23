@@ -41,6 +41,7 @@ import {
 } from '../services/radioBrowserService';
 import { searchApiStoreMovies } from '../services/apiStoreSearchService';
 import { fetchLiveFootballMatches, FootballMatchItem } from '../services/footballService';
+import { useRadio } from '../context/RadioContext';
 
 interface MovieSearchSplitViewProps {
   movies: MovieItem[];
@@ -55,6 +56,7 @@ interface MovieSearchSplitViewProps {
   onOpenSubscribe?: () => void;
   onToggleWatchlist: (id: string) => void;
   onOpenMovieDetails?: (item: MovieItem | SeriesItem) => void;
+  moviesOnly?: boolean;
 }
 
 type FilterCategory = 'All' | 'Imikino & Sports' | 'Movies' | 'TV Series' | 'Trending' | 'Rwandan Channels' | 'FM Radio';
@@ -76,10 +78,14 @@ interface UnifiedStreamItem {
 const RECENT_SEARCHES_STORAGE_KEY = 'mediacore_recent_searches';
 const MAX_RECENT_SEARCHES = 8;
 
+const EMPTY_SPLIT_MOVIES: MovieItem[] = [];
+const EMPTY_SPLIT_SERIES: SeriesItem[] = [];
+const EMPTY_SPLIT_CHANNELS: TVChannelItem[] = [];
+
 export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
-  movies = [],
-  series = [],
-  channels = [],
+  movies = EMPTY_SPLIT_MOVIES,
+  series = EMPTY_SPLIT_SERIES,
+  channels = EMPTY_SPLIT_CHANNELS,
   user,
   initialQuery = '',
   initialCategory = 'Movies',
@@ -88,13 +94,37 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
   onSelectChannel,
   onOpenSubscribe,
   onToggleWatchlist,
-  onOpenMovieDetails
+  onOpenMovieDetails,
+  moviesOnly = false
 }) => {
+  const {
+    activeStation: globalRadioStation,
+    isPlaying: isGlobalRadioPlaying,
+    isBuffering: isGlobalRadioBuffering,
+    streamError: globalRadioError,
+    playStation: playGlobalRadioStation,
+    togglePlay: toggleGlobalRadioPlay,
+    clearError: clearGlobalRadioError
+  } = useRadio();
+
   // Search query & Category filter state - default to Movies
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [activeCategory, setActiveCategory] = useState<FilterCategory>(
     (initialCategory as FilterCategory) || 'Movies'
   );
+  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [sortBy, setSortBy] = useState<'newest' | 'rating' | 'title'>('newest');
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   // Recent Searches state persisted locally in localStorage for faster access
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
@@ -189,23 +219,25 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
         rawItem: firstMov
       };
     }
-    const firstChan = channels[0];
-    if (firstChan) {
-      return {
-        id: firstChan.id,
-        type: 'channel',
-        title: `${firstChan.name} (720p HD)`,
-        subtitle: `Live stream from ${firstChan.name}.`,
-        posterUrl: firstChan.logo || firstChan.logoUrl,
-        videoUrl: firstChan.streamUrl,
-        rawItem: firstChan
-      };
+    if (!moviesOnly) {
+      const firstChan = channels[0];
+      if (firstChan) {
+        return {
+          id: firstChan.id,
+          type: 'channel',
+          title: `${firstChan.name} (720p HD)`,
+          subtitle: `Live stream from ${firstChan.name}.`,
+          posterUrl: firstChan.logo || firstChan.logoUrl,
+          videoUrl: firstChan.streamUrl,
+          rawItem: firstChan
+        };
+      }
     }
     return {
       id: 'sample',
       type: 'movie',
-      title: 'Agasobanuye Cinema HD',
-      subtitle: 'Agasobanuye • Junior Giti',
+      title: 'Agasobanuye Movies HD',
+      subtitle: 'Agasobanuye Cinema',
       posterUrl: '',
       videoUrl: '',
       rawItem: null
@@ -229,14 +261,12 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
   // RapidAPI Live Football Matches State
   const [apiMatches, setApiMatches] = useState<FootballMatchItem[]>([]);
 
-  // Live Radio Browser API Stations State
+  // Live Radio Browser API Stations State (audio playback delegated to global RadioContext)
   const [liveRadioStations, setLiveRadioStations] = useState<RadioBrowserStation[]>([]);
-  const [radioStreamError, setRadioStreamError] = useState<string | null>(null);
-  const [isRadioPlaying, setIsRadioPlaying] = useState<boolean>(false);
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
-  const radioAudioRef = React.useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
+    if (moviesOnly) return;
     let isMounted = true;
     fetchLiveFootballMatches()
       .then((res) => {
@@ -249,9 +279,10 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [moviesOnly]);
 
   useEffect(() => {
+    if (moviesOnly) return;
     const controller = new AbortController();
     const q = searchQuery.trim();
     const shouldSearchRadio = activeCategory === 'FM Radio' && q.length >= 2;
@@ -273,7 +304,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, searchQuery, moviesOnly]);
 
   // API Store Search State (Searches real TMDB API store, Firestore, and backend database)
   const [apiStoreMovies, setApiStoreMovies] = useState<MovieItem[]>([]);
@@ -396,7 +427,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
         title: `${m.home?.name || 'Home'} vs ${m.away?.name || 'Away'} ${scoreStr}`,
         subtitle: `${m.leagueName || 'Champions League'} • ${m.status === 'LIVE' ? `LIVE ${m.minute || ''}` : m.time} • Football Match`,
         posterUrl: m.home?.logo || 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=120&q=80',
-        videoUrl: m.streamUrl || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+        videoUrl: m.streamUrl || 'https://media.w3.org/2010/05/bunny/trailer.mp4',
         director: m.leagueName || 'Football League',
         genres: ['Football', 'Sports', 'Imikino', 'Match', m.leagueName || 'League'],
         rating: 9.9,
@@ -407,7 +438,9 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
 
     let all: UnifiedStreamItem[] = [];
 
-    if (activeCategory === 'Imikino & Sports') {
+    if (moviesOnly) {
+      all = movList;
+    } else if (activeCategory === 'Imikino & Sports') {
       all = matchList;
     } else if (activeCategory === 'Movies') {
       all = movList;
@@ -425,7 +458,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
       all = movList;
     }
 
-    const isSportsQuery = ['imikino', 'sport', 'sports', 'football', 'umupira', 'match', 'matches', 'league', 'score', 'live', 'premier', 'ucl', 'champions'].some((kw) => q.includes(kw));
+    const isSportsQuery = !moviesOnly && ['imikino', 'sport', 'sports', 'football', 'umupira', 'match', 'matches', 'league', 'score', 'live', 'premier', 'ucl', 'champions'].some((kw) => q.includes(kw));
 
     // Filter matching query
     let matched = !q
@@ -439,8 +472,8 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
             item.genres?.some((g) => g.toLowerCase().includes(q))
         );
 
-    // If searching specifically for sports or football, ensure live matches are surfaced even if in another category
-    if (q && (isSportsQuery || matchList.some((m) => m.title.toLowerCase().includes(q) || m.subtitle.toLowerCase().includes(q)))) {
+    // If searching specifically for sports or football (and not moviesOnly), surface live matches
+    if (!moviesOnly && q && (isSportsQuery || matchList.some((m) => m.title.toLowerCase().includes(q) || m.subtitle.toLowerCase().includes(q)))) {
       const extraMatches = matchList.filter((m) =>
         isSportsQuery || m.title.toLowerCase().includes(q) || m.subtitle.toLowerCase().includes(q)
       );
@@ -449,7 +482,15 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
       matched = [...freshMatches, ...matched];
     }
 
-    // CRITICAL REQUIREMENT: "if i search film i must see it quickly and new films must come on uper place or on top"
+    // Apply optional genre filter
+    if (selectedGenre !== 'All') {
+      const gLow = selectedGenre.toLowerCase();
+      matched = matched.filter((item) =>
+        (item.genres || []).some((g) => g.toLowerCase().includes(gLow))
+      );
+    }
+
+    // Sort according to user selection
     return [...matched].sort((a, b) => {
       if (q) {
         const aStarts = a.title.toLowerCase().startsWith(q);
@@ -464,20 +505,46 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
         if (a.type !== 'match' && b.type === 'match') return 1;
       }
 
-      // Newest films on upper place / top! (e.g. 2026, 2025, 2024...)
+      if (sortBy === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      if (sortBy === 'rating') {
+        return (b.rating || 0) - (a.rating || 0);
+      }
+
+      // Default: newest films on top
       const yearA = a.year || 0;
       const yearB = b.year || 0;
       if (yearB !== yearA) return yearB - yearA;
 
       return (b.rating || 0) - (a.rating || 0);
     });
-  }, [channels, movies, series, searchQuery, activeCategory, apiMatches, liveRadioStations]);
+  }, [channels, movies, series, searchQuery, activeCategory, apiMatches, liveRadioStations, moviesOnly, selectedGenre, sortBy, apiStoreMovies]);
+
+  const availableGenres = useMemo(() => {
+    const counts = new Set<string>();
+    const source = moviesOnly ? movies : [...movies, ...series];
+    source.forEach((it) => (it.genres || []).forEach((g) => g && counts.add(g)));
+    return ['All', ...Array.from(counts).sort().slice(0, 12)];
+  }, [movies, series, moviesOnly]);
 
   const handleSelectItem = (item: typeof filteredList[0]) => {
     setSelectedItem(item);
-    setRadioStreamError(null);
+    clearGlobalRadioError();
     if (item.type === 'radio') {
-      setIsRadioPlaying(true);
+      const rawStation = item.rawItem as RadioBrowserStation;
+      playGlobalRadioStation({
+        stationuuid: rawStation?.stationuuid || item.id,
+        name: item.title,
+        url_resolved: rawStation?.url_resolved || item.videoUrl,
+        favicon: rawStation?.favicon || item.posterUrl,
+        country: rawStation?.country || 'Rwanda',
+        tags: rawStation?.tags || '',
+        region: rawStation?.region,
+        frequency: rawStation?.frequency,
+        description: rawStation?.description,
+        category: rawStation?.category,
+      });
     }
     if (searchQuery.trim().length >= 2) {
       saveRecentSearch(searchQuery);
@@ -503,71 +570,74 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
           
           {/* Main Video / Radio Viewport Card */}
           <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-black aspect-video border border-slate-800 shadow-2xl group flex flex-col justify-end">
-            {selectedItem.type === 'radio' ? (
-              <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-[#06101e] via-[#040a14] to-[#02050c] gap-4">
-                <audio
-                  ref={radioAudioRef}
-                  key={selectedItem.id + selectedItem.videoUrl}
-                  src={selectedItem.videoUrl}
-                  autoPlay
-                  controls
-                  onPlay={() => {
-                    setIsRadioPlaying(true);
-                    setRadioStreamError(null);
-                  }}
-                  onPause={() => setIsRadioPlaying(false)}
-                  onError={() => {
-                    setIsRadioPlaying(false);
-                    setRadioStreamError('Stream offline, try another station');
-                  }}
-                  className="hidden"
-                />
-
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-950 border-2 border-cyan-500/50 p-3 flex items-center justify-center shadow-2xl overflow-hidden">
-                  {selectedItem.posterUrl && !failedThumbIds[selectedItem.id] ? (
-                    <img
-                      src={selectedItem.posterUrl}
-                      alt={selectedItem.title}
-                      onError={() => setFailedThumbIds((prev) => ({ ...prev, [selectedItem.id]: true }))}
-                      className="w-full h-full object-contain rounded-xl"
-                    />
-                  ) : (
-                    <Radio className="w-12 h-12 text-cyan-400" />
-                  )}
-                </div>
-
-                <div className="space-y-1 max-w-md">
-                  <h3 className="text-lg sm:text-xl font-black text-white truncate">{selectedItem.title}</h3>
-                  <p className="text-xs text-cyan-400 font-semibold truncate">{selectedItem.subtitle}</p>
-                </div>
-
-                {radioStreamError ? (
-                  <div
-                    role="alert"
-                    className="px-4 py-2 rounded-xl bg-red-950/70 border border-red-500/50 text-red-200 text-xs font-bold flex items-center gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-                    <span>{radioStreamError}</span>
+            {selectedItem.type === 'radio' ? (() => {
+              const rawStation = selectedItem.rawItem as RadioBrowserStation;
+              const isCurrentGlobal =
+                globalRadioStation?.stationuuid === (rawStation?.stationuuid || selectedItem.id);
+              const isThisPlaying = isCurrentGlobal && isGlobalRadioPlaying;
+              const isThisBuffering = isCurrentGlobal && isGlobalRadioBuffering;
+              const thisError = isCurrentGlobal ? globalRadioError : null;
+              return (
+                <div className="w-full h-full flex flex-col items-center justify-center p-5 sm:p-6 text-center bg-gradient-to-b from-[#06101e] via-[#040a14] to-[#02050c] gap-3.5 sm:gap-4">
+                  <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-2xl bg-slate-950 border-2 border-cyan-500/50 p-3 flex items-center justify-center shadow-2xl overflow-hidden">
+                    {selectedItem.posterUrl && !failedThumbIds[selectedItem.id] ? (
+                      <img
+                        src={selectedItem.posterUrl}
+                        alt={selectedItem.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() => setFailedThumbIds((prev) => ({ ...prev, [selectedItem.id]: true }))}
+                        className="w-full h-full object-contain rounded-xl"
+                      />
+                    ) : (
+                      <Radio className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400" />
+                    )}
                   </div>
-                ) : (
+
+                  <div className="space-y-1 max-w-md px-2">
+                    <h3 className="text-base sm:text-xl font-black text-white truncate">{selectedItem.title}</h3>
+                    <p className="text-xs text-cyan-400 font-semibold truncate">{selectedItem.subtitle}</p>
+                  </div>
+
+                  {thisError && (
+                    <div
+                      role="alert"
+                      className="px-4 py-2 rounded-xl bg-red-950/70 border border-red-500/50 text-red-200 text-xs font-bold flex items-center gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                      <span>{thisError}</span>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
-                      const audio = radioAudioRef.current;
-                      if (!audio) return;
-                      if (isRadioPlaying) {
-                        audio.pause();
+                      clearGlobalRadioError();
+                      if (isCurrentGlobal) {
+                        toggleGlobalRadioPlay();
                       } else {
-                        setRadioStreamError(null);
-                        audio.play().catch(() => {
-                          setIsRadioPlaying(false);
-                          setRadioStreamError('Stream offline, try another station');
+                        playGlobalRadioStation({
+                          stationuuid: rawStation?.stationuuid || selectedItem.id,
+                          name: selectedItem.title,
+                          url_resolved: rawStation?.url_resolved || selectedItem.videoUrl,
+                          favicon: rawStation?.favicon || selectedItem.posterUrl,
+                          country: rawStation?.country || 'Rwanda',
+                          tags: rawStation?.tags || '',
+                          region: rawStation?.region,
+                          frequency: rawStation?.frequency,
+                          description: rawStation?.description,
+                          category: rawStation?.category,
                         });
                       }
                     }}
-                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-tr from-cyan-400 to-blue-500 text-slate-950 text-xs font-black flex items-center gap-2 shadow-lg shadow-cyan-500/30 hover:scale-105 transition-all cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-tr from-cyan-400 to-blue-500 text-slate-950 text-xs font-black flex items-center gap-2 shadow-lg shadow-cyan-500/30 active:scale-95 transition-all cursor-pointer"
                   >
-                    {isRadioPlaying ? (
+                    {isThisBuffering ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Connecting...
+                      </>
+                    ) : isThisPlaying ? (
                       <>
                         <Pause className="w-4 h-4 fill-current" /> Pause Stream
                       </>
@@ -577,16 +647,16 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
                       </>
                     )}
                   </button>
-                )}
-              </div>
-            ) : (
+                </div>
+              );
+            })() : (
               <VideoPlayer
                 key={selectedItem.id + selectedItem.videoUrl}
                 streamUrl={selectedItem.videoUrl}
                 title={selectedItem.title}
                 subtitle={selectedItem.subtitle}
                 poster={selectedItem.posterUrl}
-                autoPlay={true}
+                autoPlay={!isMobileViewport}
               />
             )}
 
@@ -705,7 +775,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search for channels, movies, series, radio..."
+              placeholder={moviesOnly ? 'Search movies only...' : 'Search for channels, movies, series, radio...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -808,28 +878,149 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
             </div>
           )}
 
-          {/* 2. Filter Pills Bar (Active Red Pill as seen in photo) */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-            {filterPills.map((pill) => {
-              const isActive = activeCategory === pill;
-              return (
-                <button
-                  key={pill}
-                  onClick={() => setActiveCategory(pill)}
-                  className={`px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-red-600 text-white shadow-lg shadow-red-600/40 border border-red-500 scale-102'
-                      : 'bg-[#121c2e] text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800'
-                  }`}
-                >
-                  {pill}
-                </button>
-              );
-            })}
+          {/* 2. Filter Pills Bar (hidden in moviesOnly mode so only movies appear) */}
+          {moviesOnly ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-1 py-1 border-b border-blue-500/25">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-300">
+                  <Film className="w-3.5 h-3.5 text-violet-400" /> Movies Library
+                </span>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Sort movies"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as 'newest' | 'rating' | 'title')}
+                    className="h-9 px-2.5 rounded-lg bg-[#060a12] border border-slate-700 text-xs text-slate-200 outline-none focus:border-cyan-400 cursor-pointer"
+                  >
+                    <option value="newest">Newest</option>
+                    <option value="rating">Top Rated</option>
+                    <option value="title">A–Z</option>
+                  </select>
+                  <span className="text-[11px] font-mono font-bold text-slate-400 tabular-nums whitespace-nowrap">
+                    {filteredList.length}
+                  </span>
+                </div>
+              </div>
+              {availableGenres.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {availableGenres.map((genre) => {
+                    const active = selectedGenre === genre;
+                    return (
+                      <button
+                        type="button"
+                        key={genre}
+                        onClick={() => setSelectedGenre(genre)}
+                        className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold'
+                            : 'bg-[#0f1728] text-slate-300 border-slate-800 hover:border-cyan-500/40'
+                        }`}
+                      >
+                        {genre}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+              {filterPills.map((pill) => {
+                const isActive = activeCategory === pill;
+                return (
+                  <button
+                    type="button"
+                    key={pill}
+                    onClick={() => setActiveCategory(pill)}
+                    className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-red-600 text-white shadow-lg shadow-red-600/40 border border-red-500 scale-102'
+                        : 'bg-[#121c2e] text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800'
+                    }`}
+                  >
+                    {pill}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 3A. Mobile 2-Column Poster Grid for Movies/Series Browsing */}
+          <div className="grid grid-cols-2 gap-3 lg:hidden">
+            {filteredList.length === 0 ? (
+              <div className="col-span-2 text-center py-10 text-slate-400 text-xs">
+                No titles match your current search or filter.
+              </div>
+            ) : (
+              filteredList.map((item) => {
+                const saved = user.watchlist?.includes(item.id);
+                const hasTrailer = Boolean(item.rawItem?.trailerUrl || item.rawItem?.trailer);
+                return (
+                  <div
+                    key={`m_${item.id}`}
+                    onClick={() => {
+                      if (item.type === 'movie' && onSelectMovie && item.rawItem) {
+                        onSelectMovie(item.rawItem);
+                      } else if (item.type === 'series' && onSelectSeries && item.rawItem) {
+                        onSelectSeries(item.rawItem, 1, 1);
+                      } else {
+                        handleSelectItem(item);
+                      }
+                    }}
+                    className="rounded-2xl overflow-hidden bg-[#0a1120] border border-slate-800/80 active:border-cyan-400 transition-colors flex flex-col cursor-pointer"
+                  >
+                    <div className="relative aspect-[2/3] w-full bg-slate-950 overflow-hidden">
+                      {item.posterUrl && !failedThumbIds[item.id] ? (
+                        <img
+                          src={item.posterUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedThumbIds((prev) => ({ ...prev, [item.id]: true }))}
+                          className={`w-full h-full ${item.type === 'radio' ? 'object-contain p-3 bg-white' : 'object-cover'}`}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-slate-900">
+                          <Film className="w-8 h-8 text-slate-600" />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleWatchlist(item.id);
+                        }}
+                        aria-label={saved ? `Remove ${item.title} from watchlist` : `Save ${item.title} to watchlist`}
+                        className={`absolute top-2 right-2 w-10 h-10 rounded-xl flex items-center justify-center border backdrop-blur-sm cursor-pointer ${
+                          saved
+                            ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+                            : 'bg-black/60 text-white border-white/20'
+                        }`}
+                      >
+                        {saved ? <Check className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                      </button>
+                      {hasTrailer && (
+                        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/75 text-cyan-300 text-[10px] font-semibold">
+                          Trailer
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2.5 space-y-0.5">
+                      <h4 className="text-xs font-bold text-white truncate">{item.title}</h4>
+                      <p className="text-[11px] text-slate-400 truncate tabular-nums">
+                        {item.year || 'HD'}
+                        {item.rating ? ` · ★ ${Number(item.rating).toFixed(1)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
 
-          {/* 3. Vertical Items List matching the photo */}
-          <div className="space-y-2.5 max-h-[520px] lg:max-h-[640px] overflow-y-auto pr-1 no-scrollbar">
+          {/* 3B. Desktop Vertical Items List matching the split player layout */}
+          <div className="hidden lg:block space-y-2.5 max-h-[640px] overflow-y-auto pr-1 no-scrollbar">
             {filteredList.length === 0 ? (
               <div className="text-center py-12 text-slate-500 text-xs">
                 Nta filime cyangwa televiziyo yabonetse kuri iyi nzira.
@@ -853,6 +1044,8 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
                         <img
                           src={item.posterUrl}
                           alt={item.title}
+                          loading="lazy"
+                          decoding="async"
                           onError={() => setFailedThumbIds((prev) => ({ ...prev, [item.id]: true }))}
                           className={`w-full h-full ${item.type === 'radio' ? 'object-contain p-1.5' : 'object-cover'} group-hover:scale-105 transition-transform`}
                         />
@@ -876,15 +1069,15 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
                         </h4>
                         {item.type === 'match' ? (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 animate-pulse">
-                            ⚽ LIVE MATCH
+                            LIVE MATCH
                           </span>
                         ) : item.year ? (
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 tabular-nums ${
                             item.year >= 2025
                               ? 'bg-cyan-500 text-slate-950 font-black shadow-sm'
                               : 'bg-slate-800 text-amber-300'
                           }`}>
-                            {item.year >= 2025 ? `🔥 ${item.year}` : item.year}
+                            {item.year}
                           </span>
                         ) : null}
                       </div>
@@ -895,7 +1088,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
 
                     {/* Active playing indicator badge */}
                     {isCurrent && (
-                      <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping shrink-0 mr-1" />
+                      <div className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0 mr-1" />
                     )}
                   </div>
                 );
@@ -903,11 +1096,13 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
             )}
           </div>
 
-          {/* 4. Floating Chat Bubble Button in Bottom Right */}
+          {/* 4. Floating Chat Bubble Button in Bottom Right (Desktop only to avoid covering mobile nav) */}
           <button
+            type="button"
             onClick={() => setIsChatOpen(true)}
-            className="absolute -bottom-4 right-4 sm:-bottom-5 sm:right-6 w-12 h-12 rounded-full bg-[#081224] hover:bg-slate-900 border-2 border-cyan-500/50 hover:border-cyan-400 text-white flex items-center justify-center shadow-2xl shadow-cyan-950/60 hover:scale-110 active:scale-95 transition-all cursor-pointer z-30"
+            className="hidden sm:flex absolute -bottom-5 right-6 w-12 h-12 rounded-full bg-[#081224] hover:bg-slate-900 border-2 border-cyan-500/50 hover:border-cyan-400 text-white items-center justify-center shadow-2xl shadow-cyan-950/60 hover:scale-110 active:scale-95 transition-all cursor-pointer z-30"
             title="Open Live Chat Room"
+            aria-label="Open Live Chat Room"
           >
             <MessageCircle className="w-5 h-5 text-cyan-300" />
             <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-cyan-400 rounded-full border-2 border-slate-950 shadow-[0_0_8px_#00f0ff]" />

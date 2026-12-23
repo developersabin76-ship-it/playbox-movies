@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, Plus, Check, Star, Mic2, Film } from 'lucide-react';
 import { MediaItem } from '../types';
+import { NO_POSTER_PLACEHOLDER } from '../services/tmdbService';
 
 interface MediaCardProps {
   item: MediaItem;
@@ -27,9 +28,13 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       {/* Poster Image Container */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-slate-950" onClick={() => onOpenDetails(item)}>
         <img
-          src={item.posterUrl || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80'}
+          src={item.posterUrl || NO_POSTER_PLACEHOLDER}
           alt={item.title}
           loading="lazy"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = NO_POSTER_PLACEHOLDER;
+          }}
           className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-500"
         />
 

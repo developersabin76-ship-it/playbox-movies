@@ -42,6 +42,7 @@ import {
 
 import { useUserPreferences } from '../hooks/useUserPreferences';
 import { HLSPlayer } from './HLSPlayer';
+import { NO_POSTER_PLACEHOLDER } from '../services/tmdbService';
 
 interface LionelMediaDashboardProps {
   initialTab?: 'tv' | 'movies' | 'radio';
@@ -311,10 +312,22 @@ export const LionelMediaDashboard: React.FC<LionelMediaDashboardProps> = ({ init
       audio.pause();
       setIsAudioPlaying(false);
     } else {
+      const targetSrc = selectedChannel?.streamUrl?.trim() || audio.getAttribute('src')?.trim() || '';
+      if (!targetSrc) {
+        setAudioError('Live audio stream currently updating or offline.');
+        return;
+      }
+      if (audio.getAttribute('src') !== targetSrc) {
+        audio.src = targetSrc;
+        audio.load();
+      }
       audio
         .play()
         .then(() => setIsAudioPlaying(true))
-        .catch(() => setAudioError('Live audio stream currently updating or offline.'));
+        .catch(() => {
+          setIsAudioPlaying(false);
+          setAudioError('Live audio stream currently updating or offline.');
+        });
     }
   };
 
@@ -968,7 +981,7 @@ export const LionelMediaDashboard: React.FC<LionelMediaDashboardProps> = ({ init
                             referrerPolicy="no-referrer"
                             onError={(e) => {
                               e.currentTarget.onerror = null;
-                              e.currentTarget.src = `https://picsum.photos/seed/${encodeURIComponent(m.title || m.id)}/300/450`;
+                              e.currentTarget.src = NO_POSTER_PLACEHOLDER;
                             }}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />
@@ -1238,7 +1251,7 @@ export const LionelMediaDashboard: React.FC<LionelMediaDashboardProps> = ({ init
                             referrerPolicy="no-referrer"
                             onError={(e) => {
                               e.currentTarget.onerror = null;
-                              e.currentTarget.src = `https://picsum.photos/seed/${encodeURIComponent(movie.title || movie.id)}/300/450`;
+                              e.currentTarget.src = NO_POSTER_PLACEHOLDER;
                             }}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />

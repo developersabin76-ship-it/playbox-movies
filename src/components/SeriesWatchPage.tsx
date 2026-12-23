@@ -19,7 +19,7 @@ import {
 import { SeriesItem, SeasonItem, EpisodeItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { updateWatchHistoryProgress, addDownloadItem } from '../services/contentStorage';
-import { getInSiteTrailerStream } from '../utils/trailerUtils';
+import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
 
 interface SeriesWatchPageProps {
   series: SeriesItem;
@@ -54,8 +54,20 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
   const [isCopiedShare, setIsCopiedShare] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
 
-  const trailerStream = getInSiteTrailerStream(series.trailerUrl || (series as any).trailer || currentEpisode?.videoUrl);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const rawTrailerUrl = series.trailerUrl || (series as any).trailer || '';
 
   // Sync state if initial props change
   useEffect(() => {
@@ -163,48 +175,53 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
     <div className="min-h-screen bg-[#070b14] text-white pb-20 pt-4 px-3 sm:px-6 lg:px-8 max-w-[1600px] mx-auto select-none">
       
       {/* Top Header Navigation */}
-      <div className="flex items-center justify-between gap-4 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-all text-xs font-bold"
+          className="flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-all text-xs font-bold cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4 text-blue-400" />
-          <span>Back to Browse</span>
+          <ArrowLeft className="w-4 h-4 text-blue-400 shrink-0" />
+          <span className="hidden xs:inline sm:inline">Back to Browse</span>
+          <span className="sm:hidden xs:hidden">Back</span>
         </button>
 
         <div className="flex items-center gap-2">
           {/* Trailer Preview Toggle */}
           <button
             onClick={() => setIsPlayingTrailer(!isPlayingTrailer)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            aria-label={isPlayingTrailer ? 'Back to Episode' : 'Stream Trailer'}
+            className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               isPlayingTrailer
                 ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/30'
                 : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white hover:border-cyan-500/40'
             }`}
           >
-            <Film className="w-3.5 h-3.5 text-cyan-400" />
+            <Film className={`w-4 h-4 shrink-0 ${isPlayingTrailer ? 'text-slate-950' : 'text-cyan-400'}`} />
             <span className="hidden sm:inline">{isPlayingTrailer ? 'Back to Episode' : 'Stream Trailer'}</span>
+            <span className="sm:hidden">{isPlayingTrailer ? 'Episode' : 'Trailer'}</span>
           </button>
 
           {/* Watchlist Toggle */}
           <button
             onClick={() => onToggleWatchlist(series.id)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 ${
+            aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+            className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               isWatchlisted
                 ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-900/40'
                 : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white'
             }`}
           >
-            {isWatchlisted ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
+            {isWatchlisted ? <Check className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
             <span className="hidden sm:inline">{isWatchlisted ? 'In My List' : '+ My List'}</span>
           </button>
 
           {/* Share */}
           <button
             onClick={handleShare}
-            className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5"
+            aria-label="Share series link"
+            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5 text-blue-400" />
+            <Share2 className="w-4 h-4 text-blue-400" />
             <span className="hidden sm:inline">{isCopiedShare ? 'Copied Link!' : 'Share'}</span>
           </button>
         </div>
@@ -222,37 +239,29 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
           <div className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden bg-black aspect-video border border-blue-950/70 shadow-2xl">
             {isPlayingTrailer ? (
               <div className="relative w-full h-full bg-black flex flex-col">
-                <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
+                <div className="absolute top-3 left-3 z-30 flex items-center gap-2">
                   <button
                     onClick={() => setIsPlayingTrailer(false)}
-                    className="px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl cursor-pointer"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Return to Episode</span>
+                    <span className="hidden sm:inline">Return to Episode</span>
+                    <span className="sm:hidden">Episode</span>
                   </button>
                 </div>
-                <div className="absolute top-4 right-4 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
+                <div className="hidden sm:flex absolute top-3 right-3 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider items-center gap-1 shadow">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  STREAMED IN LIONEL STREAM
+                  PLAYBOX TRAILER
                 </div>
-                {trailerStream.isEmbed ? (
-                  <iframe
-                    src={trailerStream.src}
-                    title={`${series.title} Trailer`}
-                    className="w-full h-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : (
-                  <video
-                    src={trailerStream.src}
-                    poster={series.backdropUrl || series.posterUrl}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-contain"
-                  />
-                )}
+                <InSiteYouTubeTrailer
+                  title={series.title}
+                  year={series.year}
+                  tmdbId={(series as any).tmdb_id || (series.id?.startsWith('tmdb_') ? series.id.replace('tmdb_', '') : undefined)}
+                  mediaType="tv"
+                  initialTrailerUrl={rawTrailerUrl}
+                  posterUrl={series.backdropUrl || series.posterUrl}
+                  autoplay={!isMobileViewport}
+                />
               </div>
             ) : isEpisodeLocked ? (
               // LOCKED EPISODE ACCESS BARRIER
@@ -300,7 +309,7 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
                 title={`${series.title} • S${currentSeason.seasonNumber} E${currentEpisode.episodeNumber}`}
                 subtitle={currentEpisode.title}
                 poster={currentEpisode.thumbnailUrl || series.backdropUrl}
-                autoPlay={true}
+                autoPlay={!isMobileViewport}
                 onTimeUpdate={handleTimeUpdate}
                 onEnded={handleNextEpisode}
                 onNextEpisode={handleNextEpisode}
@@ -340,7 +349,7 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
               {currentEpisode.downloadEnabled !== false && (
                 <button
                   onClick={handleDownload}
-                  className={`px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 ${
+                  className={`min-h-[44px] px-4 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer ${
                     downloadSuccess
                       ? 'bg-cyan-400 text-slate-950'
                       : 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-white hover:border-cyan-500/50'
@@ -434,7 +443,7 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
                       setCurrentEpisode(targetSeason.episodes[0]);
                     }
                   }}
-                  className="w-full pl-4 pr-10 py-3 rounded-xl bg-slate-950 border border-blue-500/40 text-sm font-black text-white appearance-none cursor-pointer focus:outline-none focus:border-cyan-400"
+                  className="w-full min-h-[44px] pl-4 pr-10 py-3 rounded-xl bg-slate-950 border border-blue-500/40 text-base sm:text-sm font-black text-white appearance-none cursor-pointer focus:outline-none focus:border-cyan-400"
                 >
                   {seasons.map((s) => (
                     <option key={s.id} value={s.seasonNumber} className="bg-slate-950 text-white">
@@ -477,6 +486,9 @@ export const SeriesWatchPage: React.FC<SeriesWatchPageProps> = ({
                     <img
                       src={ep.thumbnailUrl || series.posterUrl}
                       alt={ep.title}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
 

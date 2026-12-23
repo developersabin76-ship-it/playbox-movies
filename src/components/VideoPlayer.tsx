@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { PlayBoxLoader } from './PlayBoxLoader';
 import Hls from 'hls.js';
 import {
   Play,
@@ -72,7 +73,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
 
-  const BACKUP_HD_STREAM = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4';
+  const BACKUP_HD_STREAM = 'https://media.w3.org/2010/05/sintel/trailer.mp4';
 
   // Reset fallback when streamUrl changes
   useEffect(() => {
@@ -160,10 +161,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       });
     } else {
       // Direct MP4 or native HLS (e.g. Safari)
-      video.src = activeSourceUrl;
+      const trimmed = activeSourceUrl.trim();
+      const safeSrc =
+        !trimmed || trimmed.includes('commondatastorage.googleapis.com/gtv-videos-bucket/sample/')
+          ? BACKUP_HD_STREAM
+          : trimmed;
+      video.src = safeSrc;
       if (initialTime > 0) video.currentTime = initialTime;
       if (autoPlay) {
-        video.play().catch(() => setIsPlaying(false));
+        video.play().catch(() => {
+          setIsPlaying(false);
+          setIsLoading(false);
+        });
       }
     }
 
@@ -179,8 +188,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      video.play();
-      setIsPlaying(true);
+      video
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          setIsPlaying(false);
+          if (activeSourceUrl !== BACKUP_HD_STREAM) {
+            setFallbackUrl(BACKUP_HD_STREAM);
+            setPlayerError(null);
+          } else {
+            setPlayerError('Unable to play this video source right now.');
+          }
+        });
     } else {
       video.pause();
       setIsPlaying(false);
@@ -245,10 +264,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const handleToggleFullscreen = () => {
     const container = containerRef.current;
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (!container) return;
 
     if (!document.fullscreenElement) {
-      container.requestFullscreen().then(() => setIsFullscreen(true)).catch(console.error);
+      if (container.requestFullscreen) {
+        container.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {
+          video?.webkitEnterFullscreen?.();
+        });
+      } else if (video?.webkitEnterFullscreen) {
+        video.webkitEnterFullscreen();
+      }
     } else {
       document.exitFullscreen().then(() => setIsFullscreen(false)).catch(console.error);
     }
@@ -286,7 +312,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           src={resolvedEmbedSrc}
           title={title}
           className="w-full h-full border-0"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
         />
         <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-950/85 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 pointer-events-none shadow">
@@ -301,6 +328,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     <div
       ref={containerRef}
       onMouseMove={handleMouseMove}
+      onTouchStart={handleMouseMove}
       onMouseLeave={() => isPlaying && setShowControls(false)}
       className="relative w-full aspect-video bg-black rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-blue-950/60 select-none group"
     >
@@ -333,11 +361,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       {/* Loading Spinner */}
       {isLoading && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm pointer-events-none">
-          <div className="w-14 h-14 rounded-2xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mb-3">
-            <Loader2 className="w-7 h-7 text-blue-400 animate-spin" />
-          </div>
-          <span className="text-xs font-bold text-slate-300 tracking-wider">Buffering Stream...</span>
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/70 pointer-events-none">
+          <PlayBoxLoader label="Buffering stream..." />
         </div>
       )}
 
@@ -427,11 +452,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         {/* Action Controls Row */}
         <div className="flex items-center justify-between gap-2 pt-1">
           {/* Left Controls: Play, Skip 30s, Next/Prev Episode, Volume */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             {/* Play/Pause */}
             <button
               onClick={handlePlayPause}
-              className="p-2 rounded-xl text-white hover:text-blue-400 hover:bg-white/10 transition-all"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-white hover:text-blue-400 hover:bg-white/10 transition-all cursor-pointer"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current" />}
@@ -440,7 +466,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             {/* Skip Backward 30s */}
             <button
               onClick={() => handleSkip(-30)}
-              className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+              aria-label="Skip 30 seconds backward"
+              className="hidden sm:flex min-w-[40px] min-h-[40px] items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
               title="Skip 30s backward"
             >
               <RotateCcw className="w-4 h-4" />
@@ -449,7 +476,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             {/* Skip Forward 30s */}
             <button
               onClick={() => handleSkip(30)}
-              className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+              aria-label="Skip 30 seconds forward"
+              className="hidden sm:flex min-w-[40px] min-h-[40px] items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
               title="Skip 30s forward"
             >
               <RotateCw className="w-4 h-4" />
@@ -568,7 +596,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             {/* Fullscreen Button */}
             <button
               onClick={handleToggleFullscreen}
-              className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             >
               {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}

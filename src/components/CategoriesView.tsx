@@ -74,27 +74,30 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
       </div>
 
       {/* Filter Switcher (All / Movies / Series) */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="flex items-center justify-between border-b border-slate-800 pb-3 overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => setContentType('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
               contentType === 'all' ? 'bg-cyan-500 text-slate-950 font-black shadow-[0_0_10px_#00e5ff]' : 'text-slate-400 hover:text-white'
             }`}
           >
             All Content
           </button>
           <button
+            type="button"
             onClick={() => setContentType('movies')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
               contentType === 'movies' ? 'bg-cyan-500 text-slate-950 font-black shadow-[0_0_10px_#00e5ff]' : 'text-slate-400 hover:text-white'
             }`}
           >
             Movies Only ({filteredMovies.length})
           </button>
           <button
+            type="button"
             onClick={() => setContentType('series')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
               contentType === 'series' ? 'bg-cyan-500 text-slate-950 font-black shadow-[0_0_10px_#00e5ff]' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -121,7 +124,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   className="group relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-cyan-400/70 cursor-pointer transition-all flex flex-col shadow-lg"
                 >
                   <div className="relative aspect-[2/3] w-full overflow-hidden bg-black">
-                    <img src={s.posterUrl} alt={s.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <img src={s.posterUrl} alt={s.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                     <span className="absolute top-2 left-2 px-1.5 py-0.2 rounded text-[9px] font-black bg-cyan-500 text-slate-950">
                       SERIES
                     </span>
@@ -156,7 +159,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   className="group relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-cyan-400/70 cursor-pointer transition-all flex flex-col shadow-lg"
                 >
                   <div className="relative aspect-[2/3] w-full overflow-hidden bg-black">
-                    <img src={m.posterUrl} alt={m.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <img src={m.posterUrl} alt={m.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                     <span className="absolute top-2 right-2 px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-600 text-white">
                       1080p
                     </span>

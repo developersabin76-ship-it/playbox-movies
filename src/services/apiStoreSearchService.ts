@@ -3,7 +3,7 @@ import { fetchTmdbSearch, getTmdbPosterUrl, getTmdbBackdropUrl, TmdbItem } from 
 import { getMoviesFromFirestore } from './firestoreMovieService';
 
 // Fallback playable streaming URLs for previewing / streaming
-const DEFAULT_STREAM_URL = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4';
+const DEFAULT_STREAM_URL = 'https://media.w3.org/2010/05/bunny/trailer.mp4';
 
 export interface ApiStoreSearchResult {
   movies: MovieItem[];
