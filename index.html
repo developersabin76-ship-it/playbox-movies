@@ -13,6 +13,10 @@
         var savedConsent = null;
         try {
           savedConsent = window.localStorage.getItem('playbox_ga_consent_v1');
+          if (!savedConsent) {
+            window.localStorage.setItem('playbox_ga_consent_v1', 'granted');
+            savedConsent = 'granted';
+          }
         } catch (e) {}
         var analyticsConsent = savedConsent === 'denied' ? 'denied' : 'granted';
         gtag('consent', 'default', {

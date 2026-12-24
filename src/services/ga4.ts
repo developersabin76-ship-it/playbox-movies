@@ -457,6 +457,15 @@ export function subscribeAnalyticsSettings(
   onUpdate: (cfg: AnalyticsSettingsConfig) => void,
   onError?: (errMessage: string) => void
 ): () => void {
+  // Automatically activate analytics consent on website visit without prompting users
+  if (typeof window !== 'undefined' && getGaConsentChoice() === null) {
+    try {
+      window.localStorage.setItem(GA4_CONSENT_STORAGE_KEY, 'granted');
+    } catch {
+      // Storage restricted
+    }
+  }
+
   // Apply cached Firestore configuration synchronously if present so repeat page loads track immediately
   const cached = readCachedConfig();
   if (cached) {

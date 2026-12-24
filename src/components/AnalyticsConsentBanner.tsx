@@ -14,21 +14,16 @@ export const AnalyticsConsentBanner: React.FC<AnalyticsConsentBannerProps> = ({
   hideWhileLoading = false,
 }) => {
   const [choice, setChoice] = useState<GaConsentChoice | null>(() => getGaConsentChoice());
-  const [dismissedThisSession, setDismissedThisSession] = useState(false);
 
   useEffect(() => {
     setChoice(getGaConsentChoice());
   }, [isOpenOverride]);
 
-  if (hideWhileLoading) return null;
-
-  const isVisible = isOpenOverride || (choice === null && !dismissedThisSession);
-  if (!isVisible) return null;
+  if (hideWhileLoading || !isOpenOverride) return null;
 
   const handleSelect = (nextChoice: GaConsentChoice) => {
     setGaConsentChoice(nextChoice);
     setChoice(nextChoice);
-    setDismissedThisSession(true);
     onCloseOverride?.();
   };
 
