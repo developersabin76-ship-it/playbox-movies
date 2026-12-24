@@ -10,6 +10,7 @@
 7. **Owner-Scoped Queries**: Every `allow list` on private collections (`Watchlists`, `Favorites`, `ViewingHistory`, `ContentReports`, `UserFeedback`) enforces `resource.data.uid == request.auth.uid || isAdmin()`.
 8. **Advertiser Isolation & Billing Integrity**: Every advertiser account (`advertisers/{uid}`), campaign (`campaigns/{id}`), payment (`payments/{id}`), and report (`advertiserReports/{id}`) enforces strict owner UID scoping (`advertiserUid == request.auth.uid || isAdmin()`). Advertisers cannot self-approve campaigns (`status == 'PENDING_REVIEW'` forced on create), cannot forge payment verification (`paymentStatus == 'UNPAID'`, `status == 'PENDING_VERIFICATION'` forced on create), and cannot write `adEvents` or `campaignDailyStats` from client SDKs.
 9. **Public Live Placement Delivery**: Public visitors can read only `campaigns` where `status == 'APPROVED' && paymentStatus == 'VERIFIED'`. Real-time impression/click events are validated and persisted exclusively server-side (`/api/ad-events/track`) with HMAC-hashed visitor identifiers and no raw IP/User-Agent PII.
+10. **Dynamic Analytics Configuration Security**: `AnalyticsSettings/{settingId}` permits public single-document reads (`allow get`) so visitors dynamically initialize GA4 regardless of domain, while strictly enforcing verified admin writes (`isAdmin()` + strict `G-[A-Z0-9]{6,20}` or empty regex validation) and blocking non-admin listing/tampering.
 
 ## Adversarial Test Cases ("Dirty Dozen")
 1. Unauthenticated write to `Movies/m1` -> `PERMISSION_DENIED`

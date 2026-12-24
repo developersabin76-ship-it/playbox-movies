@@ -21,6 +21,7 @@ import { fetchIptvOrgChannels } from '../services/iptvService';
 import { useAuth } from '../context/AuthContext';
 import { useMediaRecorder } from '../hooks/useMediaRecorder';
 import { MediaActionsMenu } from './MediaActionsMenu';
+import { trackTvChannelOpen } from '../services/ga4';
 
 interface LiveTVPageProps {
   channels: TVChannelItem[];
@@ -125,6 +126,17 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
 
   const activeChannel =
     allChannels.find((c) => c.id === selectedChannelId) || allChannels[0];
+
+  useEffect(() => {
+    if (activeChannel?.id) {
+      trackTvChannelOpen({
+        channelId: activeChannel.id,
+        channelName: activeChannel.name,
+        country: activeChannel.countryCode || activeChannel.country,
+        category: activeChannel.category,
+      });
+    }
+  }, [activeChannel?.id, activeChannel?.name, activeChannel?.countryCode, activeChannel?.country, activeChannel?.category]);
 
   // Dynamic Country & Category options from joined dataset
   const availableCountries = useMemo(() => {

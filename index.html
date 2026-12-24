@@ -3,7 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    
+
+    <!-- Google Analytics 4 Base Consent & DataLayer (Measurement ID loaded dynamically from Firestore) -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){window.dataLayer.push(arguments);}
+      if (!window.__PLAYBOX_GA4_BASE_INIT__) {
+        window.__PLAYBOX_GA4_BASE_INIT__ = true;
+        var savedConsent = null;
+        try {
+          savedConsent = window.localStorage.getItem('playbox_ga_consent_v1');
+        } catch (e) {}
+        var analyticsConsent = savedConsent === 'denied' ? 'denied' : 'granted';
+        gtag('consent', 'default', {
+          ad_storage: 'denied',
+          ad_user_data: 'denied',
+          ad_personalization: 'denied',
+          analytics_storage: analyticsConsent,
+          wait_for_update: 500
+        });
+        gtag('js', new Date());
+      }
+    </script>
+
     <!-- Primary Page Title & Browser Identity -->
     <title>PLAYBOX — Movies, Series, Live TV, Radio & Live Football</title>
 

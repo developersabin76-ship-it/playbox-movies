@@ -21,6 +21,7 @@ import { VideoQuality } from '../types';
 import { getInSiteTrailerStream, isPoisonedFallbackVideoUrl } from '../utils/trailerUtils';
 import { VideoAdOverlay } from './VideoAdOverlay';
 import { VideoAdCategory } from '../services/videoAdsService';
+import { trackVideoStart, trackVideoProgress, trackVideoComplete } from '../services/ga4';
 
 interface VideoPlayerProps {
   streamUrl: string;
@@ -111,6 +112,28 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (!isEmbedSource) return null;
     return getInSiteTrailerStream(activeSourceUrl).src;
   }, [isEmbedSource, activeSourceUrl]);
+
+  const gaMediaType: 'movie' | 'episode' | 'trailer' | 'live_tv' | 'video' =
+    adCategory === 'tv'
+      ? 'live_tv'
+      : adCategory === 'series'
+      ? 'episode'
+      : adCategory === 'trailer'
+      ? 'trailer'
+      : 'movie';
+  const gaPlaybackKey = `${gaMediaType}:${activeSourceUrl || title}`;
+
+  // Track embed player start once per source
+  useEffect(() => {
+    if (isEmbedSource && resolvedEmbedSrc) {
+      trackVideoStart({
+        playbackKey: gaPlaybackKey,
+        title,
+        mediaType: gaMediaType,
+        quality: selectedQuality,
+      });
+    }
+  }, [isEmbedSource, resolvedEmbedSrc, gaPlaybackKey, title, gaMediaType, selectedQuality]);
 
   // Expose underlying HTML5 video element for optional recording features
   useEffect(() => {
@@ -222,6 +245,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const dur = video.duration || 0;
     setDuration(dur);
     const percent = dur > 0 ? (video.currentTime / dur) * 100 : 0;
+    if (dur > 0 && Number.isFinite(percent)) {
+      trackVideoProgress({
+        playbackKey: gaPlaybackKey,
+        title,
+        mediaType: gaMediaType,
+        currentTime: video.currentTime,
+        duration: dur,
+        percent,
+      });
+    }
     if (onTimeUpdate) {
       onTimeUpdate(video.currentTime, dur, percent);
     }
@@ -353,7 +386,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       <video
         ref={videoRef}
         poster={poster}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          trackVideoStart({
+            playbackKey: gaPlaybackKey,
+            title,
+            mediaType: gaMediaType,
+            quality: selectedQuality,
+          });
+        }}
         onPause={() => setIsPlaying(false)}
         onTimeUpdate={handleTimeUpdate}
         onWaiting={() => setIsLoading(true)}
@@ -366,7 +407,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           setIsPlaying(false);
           setPlayerError('Stream unavailable right now. Please retry.');
         }}
-        onEnded={onEnded}
+        onEnded={() => {
+          trackVideoComplete({
+            playbackKey: gaPlaybackKey,
+            title,
+            mediaType: gaMediaType,
+            duration: videoRef.current?.duration || duration,
+          });
+          onEnded?.();
+        }}
         onClick={handlePlayPause}
         className="w-full h-full object-contain cursor-pointer"
         playsInline

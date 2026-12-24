@@ -436,6 +436,18 @@ service cloud.firestore {
         isOptionalString(data, 'updatedAt', 64);
     }
 
+    function isValidAnalyticsSettings(data) {
+      return data.keys().hasAll(['id', 'measurementId', 'enabled']) &&
+        data.keys().hasOnly(['id', 'measurementId', 'enabled', 'updatedAt', 'updatedBy']) &&
+        isValidId(data.id) &&
+        data.measurementId is string &&
+        data.measurementId.size() <= 32 &&
+        data.measurementId.matches('^$|^G-[A-Z0-9]{6,20}$') &&
+        data.enabled is bool &&
+        isOptionalString(data, 'updatedAt', 64) &&
+        isOptionalString(data, 'updatedBy', 128);
+    }
+
     function isValidMembershipSettings(data) {
       return data.keys().hasAll(['id', 'subscriptionSystemEnabled', 'subscriptionLaunchMode', 'plusPlanAvailable']) &&
         data.keys().hasOnly([
@@ -1108,6 +1120,15 @@ service cloud.firestore {
       allow list: if true;
       allow create: if isAdmin() && isValidId(settingId) && isValidAppSetting(incoming()) && incoming().id == settingId;
       allow update: if isAdmin() && isValidId(settingId) && isValidAppSetting(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Dynamic Google Analytics 4 config: public single-doc get for tag boot; verified admin-only write
+    match /AnalyticsSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && isValidAnalyticsSettings(incoming()) && incoming().id == settingId;
+      allow update: if isAdmin() && isValidId(settingId) && isValidAnalyticsSettings(incoming()) && incoming().id == existing().id;
       allow delete: if isAdmin() && isValidId(settingId);
     }
 

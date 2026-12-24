@@ -262,6 +262,19 @@
       },
       "required": ["id"]
     },
+    "AnalyticsSettings": {
+      "title": "AnalyticsSettings",
+      "description": "Dynamic Google Analytics 4 configuration editable strictly by verified admins and readable by visitors for runtime tag loading.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "measurementId": { "type": "string", "maxLength": 32, "pattern": "^$|^G-[A-Z0-9]{6,20}$" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "measurementId", "enabled"]
+    },
     "Announcement": {
       "title": "Announcement",
       "description": "Public platform announcement managed by verified admins.",
@@ -613,6 +626,7 @@
     "/VideoAds/{adId}": { "schema": { "$ref": "#/entities/VideoAd" }, "description": "In-player overlay video ads managed by verified admins" },
     "/Notifications/{notifId}": { "schema": { "$ref": "#/entities/UserNotification" }, "description": "Global announcements and user notifications" },
     "/AppSettings/{settingId}": { "schema": { "$ref": "#/entities/AppSetting" }, "description": "Platform-wide public settings (admin-write only)" },
+    "/AnalyticsSettings/{settingId}": { "schema": { "$ref": "#/entities/AnalyticsSettings" }, "description": "Dynamic Google Analytics 4 property configuration (public read for runtime tag init; admin-only write)" },
     "/MembershipSettings/{settingId}": { "schema": { "$ref": "#/entities/MembershipSettings" }, "description": "PLAYBOX FREE & PLUS membership settings and Launch Mode config" },
     "/UserSessions/{sessionId}": { "schema": { "$ref": "#/entities/UserSession" }, "description": "Authenticated user active session durations and visited sections" },
     "/AdminUsers/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Trusted admin role registry" },

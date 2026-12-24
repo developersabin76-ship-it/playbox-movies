@@ -26,10 +26,12 @@ import { FirebaseAuthModal } from './components/FirebaseAuthModal';
 import { OnboardingWizardModal } from './components/OnboardingWizardModal';
 import { FirebaseAccountPage } from './components/FirebaseAccountPage';
 import { AdvertiserPortalPage } from './components/AdvertiserPortalPage';
+import { AnalyticsConsentBanner } from './components/AnalyticsConsentBanner';
 import { useAuth } from './context/AuthContext';
 import { useRadio } from './context/RadioContext';
 import { RadioMiniPlayer } from './components/RadioMiniPlayer';
 import { useActivityTracker } from './hooks/useActivityTracker';
+import { subscribeAnalyticsSettings, trackGaPageView } from './services/ga4';
 import { DEFAULT_MEMBERSHIP_CONFIG, subscribeMembershipConfig } from './services/membershipService';
 import { subscribePublishedFirestoreMovies } from './services/firestoreMovieService';
 
@@ -121,6 +123,7 @@ export default function App() {
   const [isDeveloperPortalOpen, setIsDeveloperPortalOpen] = useState<boolean>(false);
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState<boolean>(false);
+  const [isPrivacyPrefsOpen, setIsPrivacyPrefsOpen] = useState<boolean>(false);
   const [previewQuickItem, setPreviewQuickItem] = useState<MovieItem | SeriesItem | null>(null);
   const [threeDStageState, setThreeDStageState] = useState<{ isOpen: boolean; model: StageModelId }>({
     isOpen: false,
@@ -173,6 +176,7 @@ export default function App() {
 
   useEffect(() => {
     refreshAppData();
+    const unsubAnalytics = subscribeAnalyticsSettings(() => {});
     const unsubMembership = subscribeMembershipConfig((cfg) => {
       setMembershipConfig(cfg);
     });
@@ -213,12 +217,107 @@ export default function App() {
       setFirestoreMoviesReady(true);
     });
     return () => {
+      unsubAnalytics();
       unsubMembership();
       unsubFirestoreMovies();
     };
   }, []);
 
   useActivityTracker(activeTab, firebaseUser, Boolean(headerSearchQuery.trim()));
+
+  // Track SPA page views cleanly in GA4 (deduplicated against StrictMode & no URL PII)
+  useEffect(() => {
+    const authState = firebaseUser ? 'signed_in' : 'guest';
+    let pagePath = '/';
+    let pageTitle = 'PLAYBOX — Movies, Series, Live TV, Radio & Live Football';
+    let contentType: string | undefined;
+    let contentId: string | undefined;
+
+    if (activeTab === 'movies') {
+      if (selectedMovie) {
+        pagePath = `/movies/watch/${encodeURIComponent(selectedMovie.slug || selectedMovie.id)}`;
+        pageTitle = `${selectedMovie.title} — Watch | PLAYBOX`;
+        contentType = 'movie';
+        contentId = selectedMovie.id;
+      } else {
+        pagePath = '/movies';
+        pageTitle = 'Movies — PLAYBOX';
+      }
+    } else if (activeTab === 'series') {
+      const ser = selectedSeries || series[0];
+      if (ser) {
+        pagePath = `/series/watch/${encodeURIComponent(ser.id)}/s${selectedSeasonNumber}e${selectedEpisodeNumber}`;
+        pageTitle = `${ser.title} S${selectedSeasonNumber}E${selectedEpisodeNumber} — Watch | PLAYBOX`;
+        contentType = 'episode';
+        contentId = ser.id;
+      } else {
+        pagePath = '/series';
+        pageTitle = 'TV Series — PLAYBOX';
+      }
+    } else if (activeTab === 'channels') {
+      pagePath = selectedChannel ? `/tv/${encodeURIComponent(selectedChannel.id)}` : '/tv';
+      pageTitle = selectedChannel ? `${selectedChannel.name} — Live TV | PLAYBOX` : 'Live TV — PLAYBOX';
+      contentType = selectedChannel ? 'live_tv' : undefined;
+      contentId = selectedChannel?.id;
+    } else if (activeTab === 'radio') {
+      pagePath = '/radio';
+      pageTitle = 'FM Radio — PLAYBOX';
+    } else if (activeTab === 'matches') {
+      pagePath = selectedMatchId ? `/football/match/${encodeURIComponent(selectedMatchId)}` : '/football';
+      pageTitle = 'Football Portal — PLAYBOX';
+      contentId = selectedMatchId || undefined;
+    } else if (activeTab === 'news') {
+      pagePath = '/football/news';
+      pageTitle = 'Football News — PLAYBOX';
+    } else if (activeTab === 'trending') {
+      pagePath = '/trending';
+      pageTitle = 'Trending — PLAYBOX';
+    } else if (activeTab === 'search') {
+      pagePath = '/search';
+      pageTitle = 'Search — PLAYBOX';
+    } else if (activeTab === 'categories') {
+      pagePath = '/categories';
+      pageTitle = 'Categories — PLAYBOX';
+    } else if (activeTab === 'watchlist') {
+      pagePath = '/watchlist';
+      pageTitle = 'My Watchlist — PLAYBOX';
+    } else if (activeTab === 'membership') {
+      pagePath = '/membership';
+      pageTitle = 'PLAYBOX PLUS Membership — PLAYBOX';
+    } else if (activeTab === 'advertise') {
+      pagePath = '/advertise';
+      pageTitle = 'Advertise With Us — PLAYBOX';
+    } else if (activeTab === 'account') {
+      pagePath = '/account';
+      pageTitle = 'Account — PLAYBOX';
+    } else if (activeTab === 'admin') {
+      pagePath = '/admin';
+      pageTitle = 'Admin Console — PLAYBOX';
+    }
+
+    trackGaPageView({
+      pagePath,
+      pageTitle,
+      section: activeTab,
+      contentType,
+      contentId,
+      authState,
+    });
+  }, [
+    activeTab,
+    selectedMovie?.id,
+    selectedMovie?.title,
+    selectedMovie?.slug,
+    selectedSeries?.id,
+    selectedSeries?.title,
+    series,
+    selectedSeasonNumber,
+    selectedEpisodeNumber,
+    selectedChannel?.id,
+    selectedChannel?.name,
+    selectedMatchId,
+    firebaseUser,
+  ]);
 
   // Handler to toggle watchlist
   const handleToggleWatchlist = (id: string) => {
@@ -712,6 +811,7 @@ export default function App() {
             onOpenSettings={() => setIsSettingsModalOpen(true)}
             onOpenDeveloper={() => setIsDeveloperPortalOpen(true)}
             onReplayIntro={handleReplayIntro}
+            onOpenPrivacyPreferences={() => setIsPrivacyPrefsOpen(true)}
           />
         )}
 
@@ -815,6 +915,13 @@ export default function App() {
 
       {/* 7-Step Personalization Onboarding Wizard */}
       <OnboardingWizardModal channels={channels} />
+
+      {/* Analytics & Privacy Consent Controls */}
+      <AnalyticsConsentBanner
+        isOpenOverride={isPrivacyPrefsOpen}
+        onCloseOverride={() => setIsPrivacyPrefsOpen(false)}
+        hideWhileLoading={isLoading}
+      />
 
       {/* ==========================================
           6. PLAYBOX LIGHTWEIGHT STARTUP ANIMATION

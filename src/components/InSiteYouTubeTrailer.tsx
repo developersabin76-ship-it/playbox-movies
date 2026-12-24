@@ -10,6 +10,7 @@ import {
   YouTubeEmbedHost,
 } from '../utils/trailerUtils';
 import { VideoAdOverlay } from './VideoAdOverlay';
+import { trackVideoStart } from '../services/ga4';
 
 export interface ResolvedTrailerCandidate {
   videoId: string;
@@ -155,6 +156,17 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
   }, [cacheKey, title, yearStr, tmdbIdStr, mediaType, seedVideoId, retryCount]);
 
   const activeCandidate = candidates[activeIndex] || candidates[0];
+
+  useEffect(() => {
+    if (activeCandidate?.videoId) {
+      trackVideoStart({
+        playbackKey: `trailer:${activeCandidate.videoId}`,
+        contentId: tmdbIdStr || activeCandidate.videoId,
+        title: `${title} (${activeCandidate.name || 'Trailer'})`,
+        mediaType: 'trailer',
+      });
+    }
+  }, [activeCandidate?.videoId, activeCandidate?.name, title, tmdbIdStr]);
 
   const handleNextCandidate = () => {
     if (candidates.length > 1) {

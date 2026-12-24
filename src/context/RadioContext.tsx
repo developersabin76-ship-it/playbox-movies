@@ -3,6 +3,7 @@ import {
   RadioBrowserStation,
   getPlayableRadioUrl,
 } from '../services/radioBrowserService';
+import { trackRadioListenStart } from '../services/ga4';
 
 interface RadioContextValue {
   activeStation: RadioBrowserStation | null;
@@ -34,6 +35,7 @@ export const RadioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isMuted, setIsMuted] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [isMiniDismissed, setIsMiniDismissed] = useState(false);
+  const lastTrackedStationIdRef = useRef<string>('');
 
   // Keep element volume synced
   useEffect(() => {
@@ -168,6 +170,15 @@ export const RadioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setIsPlaying(true);
           setIsBuffering(false);
           setStreamError(null);
+          if (activeStation && lastTrackedStationIdRef.current !== activeStation.stationuuid) {
+            lastTrackedStationIdRef.current = activeStation.stationuuid;
+            trackRadioListenStart({
+              stationId: activeStation.stationuuid,
+              stationName: activeStation.name,
+              country: activeStation.countrycode || activeStation.country,
+              bitrate: activeStation.bitrate,
+            });
+          }
         }}
         onWaiting={() => setIsBuffering(true)}
         onCanPlay={() => setIsBuffering(false)}
