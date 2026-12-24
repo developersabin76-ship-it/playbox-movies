@@ -88,6 +88,7 @@ interface HomeStreamingViewProps {
   onOpenNews?: () => void;
   onOpenRadio?: () => void;
   onOpenRequestModal?: () => void;
+  onInitialDataReady?: () => void;
 }
 
 const EMPTY_MOVIES: MovieItem[] = [];
@@ -189,6 +190,7 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
   onOpenNews,
   onOpenRadio,
   onOpenRequestModal,
+  onInitialDataReady,
 }) => {
   const [localSearch, setLocalSearch] = useState('');
   const activeSearchQuery = searchQuery !== '' ? searchQuery : localSearch;
@@ -295,6 +297,13 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
       });
     return () => controller.abort();
   }, []);
+
+  // Notify parent startup overlay once ALL initial home feeds have resolved (real content ready)
+  useEffect(() => {
+    if (!isFootballLoading && !isTmdbLoading && !isRadioLoading) {
+      onInitialDataReady?.();
+    }
+  }, [isFootballLoading, isTmdbLoading, isRadioLoading, onInitialDataReady]);
 
   const handleToggleStation = (station: RadioBrowserStation, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -1241,7 +1250,17 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
                 </h2>
                 <span className="text-xs text-slate-400">{watchHistory.length} saved</span>
               </div>
-              <div className="flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:grid-cols-4 sm:gap-4 sm:overflow-visible sm:pb-0">
+              <div
+                className={`flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:gap-4 sm:overflow-visible sm:pb-0 ${
+                  watchHistory.slice(0, 4).length === 1
+                    ? 'sm:grid-cols-1'
+                    : watchHistory.slice(0, 4).length === 2
+                    ? 'sm:grid-cols-2'
+                    : watchHistory.slice(0, 4).length === 3
+                    ? 'sm:grid-cols-3'
+                    : 'sm:grid-cols-4'
+                }`}
+              >
                 {watchHistory.slice(0, 4).map((item) => (
                   <div
                     key={item.contentId}
@@ -1299,7 +1318,19 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
                   </button>
                 )}
               </div>
-              <div className="flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 sm:gap-4 sm:overflow-visible sm:pb-0">
+              <div
+                className={`flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:gap-4 sm:overflow-visible sm:pb-0 ${
+                  Math.min(movies.length, 6) <= 2
+                    ? 'sm:grid-cols-2'
+                    : Math.min(movies.length, 6) === 3
+                    ? 'sm:grid-cols-3'
+                    : Math.min(movies.length, 6) === 4
+                    ? 'sm:grid-cols-2 md:grid-cols-4'
+                    : Math.min(movies.length, 6) === 5
+                    ? 'sm:grid-cols-3 lg:grid-cols-5'
+                    : 'sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
+                }`}
+              >
                 {movies.slice(0, 6).map((m) => {
                   const isSaved = user.watchlist?.includes(m.id);
                   return (
@@ -1364,7 +1395,19 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
                   </button>
                 )}
               </div>
-              <div className="flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 sm:gap-4 sm:overflow-visible sm:pb-0">
+              <div
+                className={`flex overflow-x-auto no-scrollbar mobile-scroll-row gap-3 pb-1 sm:grid sm:gap-4 sm:overflow-visible sm:pb-0 ${
+                  Math.min(series.length, 6) <= 2
+                    ? 'sm:grid-cols-2'
+                    : Math.min(series.length, 6) === 3
+                    ? 'sm:grid-cols-3'
+                    : Math.min(series.length, 6) === 4
+                    ? 'sm:grid-cols-2 md:grid-cols-4'
+                    : Math.min(series.length, 6) === 5
+                    ? 'sm:grid-cols-3 lg:grid-cols-5'
+                    : 'sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
+                }`}
+              >
                 {series.slice(0, 6).map((s) => (
                   <div
                     key={s.id}

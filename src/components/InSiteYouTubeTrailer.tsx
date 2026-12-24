@@ -30,6 +30,7 @@ interface InSiteYouTubeTrailerProps {
   autoplay?: boolean;
   muted?: boolean;
   className?: string;
+  videoHeightClass?: string;
   showBadge?: boolean;
   showControls?: boolean;
 }
@@ -46,7 +47,8 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
   autoplay = true,
   muted = false,
   className = 'w-full h-full',
-  showBadge = true,
+  videoHeightClass,
+  showBadge = false,
   showControls = true,
 }) => {
   const safeInitialUrl = isPoisonedFallbackVideoUrl(initialTrailerUrl) ? '' : initialTrailerUrl;
@@ -74,6 +76,9 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+
     setActiveIndex(0);
     setResolveFailed(false);
     setEmbedHost('youtube-nocookie');
@@ -83,16 +88,24 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
       if (cached && cached.length > 0) {
         setCandidates(cached);
         setIsResolving(false);
+        window.clearTimeout(timeoutId);
         return;
       }
     }
 
-    setCandidates([]);
-    setIsResolving(true);
+    // Fast path: if this movie already carries a valid YouTube link/ID, play it IMMEDIATELY in-site
+    // while fetching additional clips in the background!
+    const instantSeed: ResolvedTrailerCandidate[] = seedVideoId
+      ? [{ videoId: seedVideoId, name: 'Preview', source: 'tmdb', official: true, type: 'Trailer', tmdbId: tmdbIdStr || undefined }]
+      : [];
+
+    setCandidates(instantSeed);
+    setIsResolving(instantSeed.length === 0);
 
     if (!title && !tmdbIdStr && !seedVideoId) {
       setIsResolving(false);
       setResolveFailed(true);
+      window.clearTimeout(timeoutId);
       return;
     }
 
@@ -103,32 +116,41 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
     params.set('mediaType', mediaType);
     if (seedVideoId) params.set('seedKey', seedVideoId);
 
-    fetch(`/api/trailers/resolve?${params.toString()}`)
+    fetch(`/api/trailers/resolve?${params.toString()}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
         const resolved: ResolvedTrailerCandidate[] = Array.isArray(data?.candidates) ? data.candidates : [];
         if (resolved.length > 0) {
-          clientTrailerCache.set(cacheKey, resolved);
-          setCandidates(resolved);
-          setActiveIndex(0);
+          // Keep instant seed first if it matches, deduplicated
+          const merged = [...resolved];
+          if (seedVideoId && !merged.some((c) => c.videoId === seedVideoId)) {
+            merged.unshift(instantSeed[0]);
+          }
+          clientTrailerCache.set(cacheKey, merged);
+          setCandidates(merged);
           setResolveFailed(false);
-        } else {
+        } else if (instantSeed.length === 0) {
           setCandidates([]);
           setResolveFailed(true);
         }
       })
       .catch(() => {
         if (!active) return;
-        setCandidates([]);
-        setResolveFailed(true);
+        if (instantSeed.length === 0) {
+          setCandidates([]);
+          setResolveFailed(true);
+        }
       })
       .finally(() => {
+        window.clearTimeout(timeoutId);
         if (active) setIsResolving(false);
       });
 
     return () => {
       active = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
   }, [cacheKey, title, yearStr, tmdbIdStr, mediaType, seedVideoId, retryCount]);
 
@@ -171,58 +193,83 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
     });
 
     return (
-      <div className={`relative bg-black overflow-hidden ${className}`}>
-        <iframe
-          key={`${activeCandidate.videoId}_${embedHost}`}
-          src={embedSrc}
-          title={`${title} — ${activeCandidate.name}`}
-          className="w-full h-full border-0"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        />
+      <div className={`flex flex-col bg-black overflow-hidden ${className}`}>
+        <div className={`relative w-full bg-black overflow-hidden ${videoHeightClass || 'flex-1 min-h-0'}`}>
+          <iframe
+            key={`${activeCandidate.videoId}_${embedHost}`}
+            src={embedSrc}
+            title={`${title} — ${activeCandidate.name}`}
+            className="w-full h-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
 
+          {(showBadge || showControls) && (
+            <div className="absolute top-3 right-3 z-20 flex flex-wrap items-center justify-end gap-1.5 pointer-events-auto">
+              {showBadge && (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-950/80 border border-white/15 text-cyan-200 text-[10px] font-bold backdrop-blur-sm pointer-events-none">
+                  <Film className="w-3 h-3" />
+                  Preview
+                </span>
+              )}
+              {showControls && (
+                <button
+                  type="button"
+                  onClick={handleSwitchHost}
+                  title="Switch player if preview does not start"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-white/15 hover:border-cyan-400 text-[10px] font-bold text-slate-200 hover:text-white transition-colors backdrop-blur-sm cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3 text-cyan-400" />
+                  <span>{embedHost === 'youtube-nocookie' ? 'Player 1' : 'Player 2'}</span>
+                </button>
+              )}
+              {showControls && candidates.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleNextCandidate}
+                  title="Try another preview for this title"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-white/15 hover:border-cyan-400 text-[10px] font-bold text-slate-200 hover:text-white transition-colors backdrop-blur-sm cursor-pointer"
+                >
+                  <SkipForward className="w-3 h-3 text-cyan-400" />
+                  <span>
+                    {activeIndex + 1}/{candidates.length}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Additional YouTube Videos for this Movie (all played inside PLAYBOX) */}
+        {candidates.length > 1 && showControls && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2 bg-[#050b18] border-t border-white/10">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+              More Videos:
+            </span>
+            {candidates.map((cand, idx) => (
+              <button
+                key={cand.videoId}
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                className={`shrink-0 max-w-[200px] truncate px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                  idx === activeIndex
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                    : 'bg-slate-900/90 border-white/10 text-slate-300 hover:border-cyan-400/50 hover:text-white'
+                }`}
+              >
+                {cand.name || `Clip ${idx + 1}`}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Docked Footer Ad (strictly BELOW video, never covers picture) */}
         <VideoAdOverlay
           category="trailer"
           isPlaying={!isResolving && Boolean(activeCandidate)}
           mediaKey={`${cacheKey}_${activeCandidate.videoId}`}
-          bottomOffsetClass="bottom-14 sm:bottom-16"
         />
-
-        {(showBadge || showControls) && (
-          <div className="absolute top-3 right-3 z-20 flex flex-wrap items-center justify-end gap-1.5 pointer-events-auto">
-            {showBadge && (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-950/80 border border-white/15 text-cyan-200 text-[10px] font-bold backdrop-blur-sm pointer-events-none">
-                <Film className="w-3 h-3" />
-                Official Trailer
-              </span>
-            )}
-            {showControls && (
-              <button
-                type="button"
-                onClick={handleSwitchHost}
-                title="Switch player if trailer does not start"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-white/15 hover:border-cyan-400 text-[10px] font-bold text-slate-200 hover:text-white transition-colors backdrop-blur-sm cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3 text-cyan-400" />
-                <span>{embedHost === 'youtube-nocookie' ? 'Player 1' : 'Player 2'}</span>
-              </button>
-            )}
-            {showControls && candidates.length > 1 && (
-              <button
-                type="button"
-                onClick={handleNextCandidate}
-                title="Try another verified trailer for this title"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-white/15 hover:border-cyan-400 text-[10px] font-bold text-slate-200 hover:text-white transition-colors backdrop-blur-sm cursor-pointer"
-              >
-                <SkipForward className="w-3 h-3 text-cyan-400" />
-                <span>
-                  {activeIndex + 1}/{candidates.length}
-                </span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
     );
   }
@@ -230,20 +277,21 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
   // Secondary path: explicit Vimeo embed for this title
   if (directStream.type === 'vimeo' && directStream.isEmbed) {
     return (
-      <div className={`relative bg-black overflow-hidden ${className}`}>
-        <iframe
-          src={directStream.src}
-          title={`${title} Trailer`}
-          className="w-full h-full border-0"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-        />
+      <div className={`flex flex-col bg-black overflow-hidden ${className}`}>
+        <div className={`relative w-full bg-black overflow-hidden ${videoHeightClass || 'flex-1 min-h-0'}`}>
+          <iframe
+            src={directStream.src}
+            title={`${title} Preview`}
+            className="w-full h-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
         <VideoAdOverlay
           category="trailer"
           isPlaying={true}
           mediaKey={`vimeo_${cacheKey}`}
-          bottomOffsetClass="bottom-14 sm:bottom-16"
         />
       </div>
     );
@@ -252,21 +300,22 @@ export const InSiteYouTubeTrailer: React.FC<InSiteYouTubeTrailerProps> = ({
   // Explicit direct MP4/WebM trailer attached to this specific movie (never shared fallback)
   if (directStream.type === 'video' && directStream.src) {
     return (
-      <div className={`relative bg-black overflow-hidden ${className}`}>
-        <video
-          src={directStream.src}
-          poster={posterUrl}
-          controls
-          autoPlay={autoplay}
-          muted={muted}
-          playsInline
-          className="w-full h-full object-contain"
-        />
+      <div className={`flex flex-col bg-black overflow-hidden ${className}`}>
+        <div className={`relative w-full bg-black overflow-hidden ${videoHeightClass || 'flex-1 min-h-0'}`}>
+          <video
+            src={directStream.src}
+            poster={posterUrl}
+            controls
+            autoPlay={autoplay}
+            muted={muted}
+            playsInline
+            className="w-full h-full object-contain"
+          />
+        </div>
         <VideoAdOverlay
           category="trailer"
           isPlaying={true}
           mediaKey={`direct_${cacheKey}`}
-          bottomOffsetClass="bottom-14 sm:bottom-16"
         />
       </div>
     );

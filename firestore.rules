@@ -486,14 +486,16 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'title', 'text', 'triggerSeconds', 'durationSeconds', 'cooldownMinutes', 'categories', 'isActive']) &&
         data.keys().hasOnly([
           'id', 'title', 'text', 'imageUrl', 'imageStoragePath', 'destinationUrl',
-          'ctaLabel', 'triggerSeconds', 'durationSeconds', 'cooldownMinutes',
-          'categories', 'isActive', 'createdAt', 'updatedAt'
+          'ctaLabel', 'ctaStyle', 'ctaEffect', 'templateId', 'accentTheme',
+          'transitionStyle', 'displayStyle', 'triggerSeconds', 'durationSeconds',
+          'intervalSeconds', 'cooldownMinutes', 'priority', 'categories', 'isActive',
+          'impressions', 'clicks', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
         data.triggerSeconds is number && data.triggerSeconds >= 0 && data.triggerSeconds <= 7200 &&
-        data.durationSeconds is number && data.durationSeconds >= 3 && data.durationSeconds <= 60 &&
+        data.durationSeconds is number && data.durationSeconds >= 3 && data.durationSeconds <= 120 &&
         data.cooldownMinutes is number && data.cooldownMinutes >= 0 && data.cooldownMinutes <= 1440 &&
         data.categories is list && data.categories.size() >= 1 && data.categories.size() <= 5 &&
         data.categories[0] is string &&
@@ -502,6 +504,19 @@ service cloud.firestore {
         isOptionalString(data, 'imageStoragePath', 500) &&
         isOptionalSafeUrl(data, 'destinationUrl') &&
         isOptionalString(data, 'ctaLabel', 32) &&
+        (!('ctaStyle' in data) || data.ctaStyle in ['gold', 'cyan', 'emerald', 'ghost']) &&
+        (!('ctaEffect' in data) || data.ctaEffect in ['none', 'pop', 'shake', 'pulse_glow', 'shimmer', 'bounce', 'float']) &&
+        (!('templateId' in data) || data.templateId in [
+          'playbox_plus', 'neon_cinema', 'live_sports', 'sponsored_brand',
+          'flash_deal', 'app_promo', 'music_radio', 'announcement_bar'
+        ]) &&
+        (!('accentTheme' in data) || data.accentTheme in ['cyan_blue', 'emerald_cyan', 'purple_blue', 'gold_emerald']) &&
+        (!('transitionStyle' in data) || data.transitionStyle in ['fade', 'zoom', 'slide', 'slide_up', 'blur_in', 'flip']) &&
+        (!('displayStyle' in data) || data.displayStyle in ['slim_bar', 'ticker_strip', 'split_cta', 'neon_card']) &&
+        isOptionalNumberRange(data, 'intervalSeconds', 0, 600) &&
+        isOptionalNumberRange(data, 'priority', 1, 100) &&
+        isOptionalNumberRange(data, 'impressions', 0, 1000000000) &&
+        isOptionalNumberRange(data, 'clicks', 0, 1000000000) &&
         isOptionalString(data, 'createdAt', 64) &&
         isOptionalString(data, 'updatedAt', 64);
     }
@@ -514,7 +529,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'campaignName', 'advertiser', 'title', 'description', 'promoMessage',
-          'templateId', 'accentTheme', 'transitionStyle',
+          'templateId', 'accentTheme', 'transitionStyle', 'ctaEffect',
           'videoUrl', 'videoStoragePath', 'posterUrl', 'posterStoragePath',
           'logoUrl', 'logoStoragePath', 'durationSeconds', 'priority',
           'rotationSeconds', 'startDate', 'endDate', 'isActive',
@@ -528,7 +543,8 @@ service cloud.firestore {
           'live_event', 'product_spotlight', 'announcement_pulse'
         ] &&
         data.accentTheme in ['cyan_blue', 'emerald_cyan', 'purple_blue', 'gold_emerald'] &&
-        data.transitionStyle in ['fade', 'zoom', 'slide'] &&
+        data.transitionStyle in ['fade', 'zoom', 'slide', 'slide_up', 'blur_in', 'flip'] &&
+        (!('ctaEffect' in data) || data.ctaEffect in ['none', 'pop', 'shake', 'pulse_glow', 'shimmer', 'bounce', 'float']) &&
         data.durationSeconds is number && data.durationSeconds >= 3 && data.durationSeconds <= 120 &&
         data.priority is number && data.priority >= 1 && data.priority <= 100 &&
         data.rotationSeconds is number && data.rotationSeconds >= 4 && data.rotationSeconds <= 120 &&
@@ -850,7 +866,19 @@ service cloud.firestore {
       allow get: if isValidId(adId) && (existing().isActive == true || isAdmin());
       allow list: if existing().isActive == true || isAdmin();
       allow create: if isAdmin() && isValidId(adId) && isValidVideoAd(incoming()) && incoming().id == adId;
-      allow update: if isAdmin() && isValidId(adId) && isValidVideoAd(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow update: if isValidId(adId) && (
+        (isAdmin() && isValidVideoAd(incoming()) && incoming().id == existing().id && createdAtImmutable()) ||
+        (
+          existing().isActive == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'clicks']) &&
+          incoming().impressions is number &&
+          incoming().clicks is number &&
+          (
+            (incoming().impressions == (existing().get('impressions', 0)) + 1 && incoming().clicks == (existing().get('clicks', 0))) ||
+            (incoming().clicks == (existing().get('clicks', 0)) + 1 && incoming().impressions == (existing().get('impressions', 0)))
+          )
+        )
+      );
       allow delete: if isAdmin() && isValidId(adId);
     }
 

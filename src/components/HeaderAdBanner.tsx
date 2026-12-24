@@ -18,6 +18,8 @@ import {
   recordHeaderAdImpression,
   recordHeaderAdClick,
   isSafeAdDestination,
+  getAdTransitionClass,
+  getAdCtaEffectClass,
 } from '../services/headerAdsService';
 
 interface HeaderAdBannerProps {
@@ -126,12 +128,12 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
     if (previewAd) return;
     const unsub = subscribeActiveHeaderAds((ads) => {
       setLiveAds(ads);
-      setActiveIndex(0);
+      setActiveIndex((prev) => (ads.length > 0 ? prev % ads.length : 0));
     });
     return unsub;
   }, [previewAd]);
 
-  // Track tab visibility to pause rotation & video decoding when hidden
+  // Track tab visibility to pause video decoding when hidden
   useEffect(() => {
     const onVis = () => setIsDocHidden(document.hidden);
     document.addEventListener('visibilitychange', onVis);
@@ -145,22 +147,22 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
 
   const currentAd = pool[activeIndex % pool.length] || DEFAULT_HEADER_AD;
   const theme = HEADER_AD_THEMES[currentAd.accentTheme] || HEADER_AD_THEMES.cyan_blue;
-  const transitionCls =
-    currentAd.transitionStyle === 'zoom'
-      ? 'pb-ad-enter-zoom'
-      : currentAd.transitionStyle === 'slide'
-      ? 'pb-ad-enter-slide'
-      : 'pb-ad-enter-fade';
+  const transitionCls = getAdTransitionClass(currentAd.transitionStyle);
+  const ctaEffectCls = getAdCtaEffectClass(currentAd.ctaEffect);
+  const currentDurationSec = Math.max(
+    4,
+    Math.min(120, Number(currentAd.rotationSeconds || currentAd.durationSeconds || 8))
+  );
 
-  // Auto-rotate eligible campaigns honoring rotationSeconds; pause on hover or hidden tab
+  // Auto-rotate ALL active ads continuously in a loop honoring each ad's exact duration
   useEffect(() => {
     if (previewAd || pool.length <= 1 || isHovered || isDocHidden) return;
-    const delayMs = Math.max(4, currentAd.rotationSeconds || 10) * 1000;
+    const delayMs = currentDurationSec * 1000;
     const timer = window.setTimeout(() => {
       setActiveIndex((prev) => (prev + 1) % pool.length);
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [previewAd, pool.length, activeIndex, isHovered, isDocHidden, currentAd.rotationSeconds]);
+  }, [previewAd, pool.length, activeIndex, isHovered, isDocHidden, currentDurationSec]);
 
   // Pause/resume background HTML5 video smoothly with tab visibility & hover
   useEffect(() => {
@@ -380,7 +382,7 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
               key={btn.id}
               type="button"
               onClick={(e) => handleButtonClick(e, btn)}
-              className={`${getButtonClass(btn.style, !isFullHd)} inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.03] active:scale-[0.98]`}
+              className={`${getButtonClass(btn.style, !isFullHd)} ${ctaEffectCls} inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.03] active:scale-[0.98]`}
             >
               <span>{btn.label}</span>
               <ArrowRight className={isFullHd ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
@@ -392,26 +394,40 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
         <CinemaReelGraphic variant={variant} templateId={currentAd.templateId} />
       </div>
 
-      {/* Tiny dot indicators when multiple campaigns rotate */}
-      {!previewAd && pool.length > 1 && !isMobile && (
-        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1">
-          {pool.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-label={`Show promotion ${idx + 1}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveIndex(idx);
+      {/* Live timing progress bar + dot indicators when multiple active ads loop */}
+      {!previewAd && pool.length > 1 && (
+        <>
+          <div className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-white/10 z-20 overflow-hidden">
+            <div
+              key={`prog_${currentAd.id}_${activeIndex}_${currentDurationSec}`}
+              className="h-full w-full bg-gradient-to-r from-cyan-400 via-sky-300 to-emerald-400 pb-ad-progress-bar"
+              style={{
+                animationDuration: `${currentDurationSec}s`,
+                animationPlayState: isHovered || isDocHidden ? 'paused' : 'running',
               }}
-              className={`h-1 rounded-full transition-all cursor-pointer ${
-                idx === activeIndex % pool.length
-                  ? 'w-3.5 bg-cyan-300'
-                  : 'w-1.5 bg-white/35 hover:bg-white/60'
-              }`}
             />
-          ))}
-        </div>
+          </div>
+          {!isMobile && (
+            <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1">
+              {pool.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={`Show promotion ${idx + 1} of ${pool.length}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveIndex(idx);
+                  }}
+                  className={`h-1 rounded-full transition-all cursor-pointer ${
+                    idx === activeIndex % pool.length
+                      ? 'w-3.5 bg-cyan-300'
+                      : 'w-1.5 bg-white/35 hover:bg-white/60'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

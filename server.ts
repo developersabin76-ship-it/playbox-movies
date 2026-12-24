@@ -1662,7 +1662,11 @@ User Search: "${query}"`,
           },
           transitionStyle: {
             type: "string",
-            enum: ["fade", "zoom", "slide"],
+            enum: ["fade", "zoom", "slide", "slide_up", "blur_in", "flip"],
+          },
+          ctaEffect: {
+            type: "string",
+            enum: ["none", "pop", "shake", "pulse_glow", "shimmer", "bounce", "float"],
           },
           buttons: {
             type: "array",
@@ -1692,6 +1696,7 @@ User Search: "${query}"`,
           "templateId",
           "accentTheme",
           "transitionStyle",
+          "ctaEffect",
           "buttons",
         ],
       };
@@ -1727,7 +1732,8 @@ User Search: "${query}"`,
         "announcement_pulse",
       ]);
       const safeThemes = new Set(["cyan_blue", "emerald_cyan", "purple_blue", "gold_emerald"]);
-      const safeTransitions = new Set(["fade", "zoom", "slide"]);
+      const safeTransitions = new Set(["fade", "zoom", "slide", "slide_up", "blur_in", "flip"]);
+      const safeEffects = new Set(["none", "pop", "shake", "pulse_glow", "shimmer", "bounce", "float"]);
       const safeActions = new Set(["premium", "movie", "series", "url", "route", "info"]);
       const safeBtnStyles = new Set(["gold", "cyan", "emerald", "ghost"]);
 
@@ -1760,6 +1766,7 @@ User Search: "${query}"`,
           templateId: safeTemplates.has(parsed.templateId) ? parsed.templateId : "playbox_premium",
           accentTheme: safeThemes.has(parsed.accentTheme) ? parsed.accentTheme : "cyan_blue",
           transitionStyle: safeTransitions.has(parsed.transitionStyle) ? parsed.transitionStyle : "fade",
+          ctaEffect: safeEffects.has(parsed.ctaEffect) ? parsed.ctaEffect : "pulse_glow",
           buttons: sanitizedButtons,
         },
       });
@@ -1767,6 +1774,136 @@ User Search: "${query}"`,
       return res.status(502).json({
         success: false,
         error: err?.message || "Failed to generate ad creative suggestions.",
+      });
+    }
+  });
+
+  app.post("/api/ads/video-ai-assist", apiRateLimiter, async (req: Request, res: Response) => {
+    try {
+      const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+      if (!apiKey) {
+        return res.status(503).json({
+          success: false,
+          code: "AI_KEY_UNAVAILABLE",
+          error: "AI assistant is not configured on this server yet. You can still build and publish video footer ads using the templates.",
+        });
+      }
+      const rawPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 600) : "";
+      if (!rawPrompt) {
+        return res.status(400).json({
+          success: false,
+          error: "Please describe the video footer ad you want to generate.",
+        });
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
+
+      const videoAdSchema = {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          text: { type: "string" },
+          ctaLabel: { type: "string" },
+          ctaStyle: { type: "string", enum: ["gold", "cyan", "emerald", "ghost"] },
+          ctaEffect: { type: "string", enum: ["none", "pop", "shake", "pulse_glow", "shimmer", "bounce", "float"] },
+          templateId: {
+            type: "string",
+            enum: [
+              "playbox_plus",
+              "neon_cinema",
+              "live_sports",
+              "sponsored_brand",
+              "flash_deal",
+              "app_promo",
+              "music_radio",
+              "announcement_bar",
+            ],
+          },
+          accentTheme: { type: "string", enum: ["cyan_blue", "emerald_cyan", "purple_blue", "gold_emerald"] },
+          transitionStyle: { type: "string", enum: ["fade", "zoom", "slide", "slide_up", "blur_in", "flip"] },
+          displayStyle: { type: "string", enum: ["slim_bar", "ticker_strip", "split_cta", "neon_card"] },
+          triggerSeconds: { type: "integer" },
+          durationSeconds: { type: "integer" },
+          intervalSeconds: { type: "integer" },
+        },
+        required: [
+          "title",
+          "text",
+          "ctaLabel",
+          "ctaStyle",
+          "ctaEffect",
+          "templateId",
+          "accentTheme",
+          "transitionStyle",
+          "displayStyle",
+          "triggerSeconds",
+          "durationSeconds",
+          "intervalSeconds",
+        ],
+      };
+
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        store: false,
+        system_instruction:
+          "You are a creative strategist for PLAYBOX designing sleek, non-intrusive FOOTER ads that sit cleanly BELOW the video player (never covering the video). Keep title <= 50 chars, text <= 120 chars, ctaLabel <= 18 chars. Recommend sensible timing: triggerSeconds (0-30), durationSeconds (6-20), intervalSeconds (8-45).",
+        input: `Video footer ad brief: ${rawPrompt}`,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: videoAdSchema,
+        },
+      });
+
+      const rawText = interaction.output_text;
+      if (!rawText) {
+        return res.status(502).json({ success: false, error: "AI returned an empty response." });
+      }
+
+      const parsed = JSON.parse(rawText);
+      const safeTemplates = new Set([
+        "playbox_plus",
+        "neon_cinema",
+        "live_sports",
+        "sponsored_brand",
+        "flash_deal",
+        "app_promo",
+        "music_radio",
+        "announcement_bar",
+      ]);
+      const safeThemes = new Set(["cyan_blue", "emerald_cyan", "purple_blue", "gold_emerald"]);
+      const safeTransitions = new Set(["fade", "zoom", "slide", "slide_up", "blur_in", "flip"]);
+      const safeEffects = new Set(["none", "pop", "shake", "pulse_glow", "shimmer", "bounce", "float"]);
+      const safeDisplay = new Set(["slim_bar", "ticker_strip", "split_cta", "neon_card"]);
+      const safeStyles = new Set(["gold", "cyan", "emerald", "ghost"]);
+
+      const clamp = (n: any, min: number, max: number, fb: number) =>
+        Number.isFinite(Number(n)) ? Math.max(min, Math.min(max, Math.round(Number(n)))) : fb;
+
+      return res.json({
+        success: true,
+        suggestion: {
+          title: String(parsed.title || "Upgrade to PLAYBOX PLUS").trim().slice(0, 100),
+          text: String(parsed.text || "Enjoy ad-free trailers, Live TV, FM radio & football highlights.").trim().slice(0, 240),
+          ctaLabel: String(parsed.ctaLabel || "Learn More").trim().slice(0, 26),
+          ctaStyle: safeStyles.has(parsed.ctaStyle) ? parsed.ctaStyle : "gold",
+          ctaEffect: safeEffects.has(parsed.ctaEffect) ? parsed.ctaEffect : "pop",
+          templateId: safeTemplates.has(parsed.templateId) ? parsed.templateId : "playbox_plus",
+          accentTheme: safeThemes.has(parsed.accentTheme) ? parsed.accentTheme : "cyan_blue",
+          transitionStyle: safeTransitions.has(parsed.transitionStyle) ? parsed.transitionStyle : "slide_up",
+          displayStyle: safeDisplay.has(parsed.displayStyle) ? parsed.displayStyle : "slim_bar",
+          triggerSeconds: clamp(parsed.triggerSeconds, 0, 120, 5),
+          durationSeconds: clamp(parsed.durationSeconds, 3, 60, 10),
+          intervalSeconds: clamp(parsed.intervalSeconds, 0, 120, 12),
+        },
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        success: false,
+        error: err?.message || "Failed to generate video ad suggestion.",
       });
     }
   });

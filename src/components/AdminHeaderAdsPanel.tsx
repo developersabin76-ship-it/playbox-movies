@@ -31,11 +31,15 @@ import {
   HeaderAdTemplateId,
   HeaderAdAccentTheme,
   HeaderAdTransitionStyle,
+  HeaderAdCtaEffect,
+  AD_TRANSITION_OPTIONS,
+  AD_CTA_EFFECT_OPTIONS,
   HEADER_AD_TEMPLATES,
   HEADER_AD_THEMES,
   fetchAllHeaderAdsAdmin,
   saveHeaderAd,
   toggleHeaderAdActive,
+  bulkSetHeaderAdsActive,
   deleteHeaderAd,
   uploadHeaderAdVideo,
   uploadHeaderAdImage,
@@ -66,6 +70,7 @@ function createEmptyForm(templateId: HeaderAdTemplateId = 'playbox_premium'): He
     templateId: tpl.id,
     accentTheme: tpl.defaultTheme,
     transitionStyle: tpl.defaultTransition,
+    ctaEffect: 'pulse_glow',
     videoUrl: '',
     videoStoragePath: '',
     posterUrl: '',
@@ -99,6 +104,8 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
   const [previewMode, setPreviewMode] = useState<'desktop' | 'fullhd'>('desktop');
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [videoUploadPct, setVideoUploadPct] = useState<number | null>(null);
   const [posterUploadPct, setPosterUploadPct] = useState<number | null>(null);
@@ -214,6 +221,7 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
         templateId: s.templateId || prev.templateId,
         accentTheme: s.accentTheme || prev.accentTheme,
         transitionStyle: s.transitionStyle || prev.transitionStyle,
+        ctaEffect: s.ctaEffect || prev.ctaEffect,
         buttons: Array.isArray(s.buttons) && s.buttons.length > 0 ? s.buttons : prev.buttons,
       }));
       flashNotice('AI creative copy, template & buttons applied to your live preview.');
@@ -352,10 +360,34 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
     try {
       await deleteHeaderAd(ad);
       setAds((prev) => prev.filter((a) => a.id !== ad.id));
+      setSelectedIds((prev) => prev.filter((id) => id !== ad.id));
       setConfirmDeleteId(null);
       flashNotice(`Deleted "${ad.campaignName}".`);
     } catch (err: any) {
       setError(err?.message || 'Failed to delete campaign.');
+    }
+  };
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const allSelected = ads.length > 0 && selectedIds.length === ads.length;
+
+  const handleBulkSetActive = async (isActive: boolean) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      await bulkSetHeaderAdsActive(selectedIds, isActive);
+      const idSet = new Set(selectedIds);
+      setAds((prev) => prev.map((a) => (idSet.has(a.id) ? { ...a, isActive } : a)));
+      flashNotice(`${selectedIds.length} campaign(s) ${isActive ? 'activated for display' : 'paused'}.`);
+      setSelectedIds([]);
+    } catch (err: any) {
+      setError(err?.message || 'Bulk status update failed.');
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -621,21 +653,44 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Transition
+                  Transition Between Ads
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {(['fade', 'zoom', 'slide'] as HeaderAdTransitionStyle[]).map((tr) => (
+                  {AD_TRANSITION_OPTIONS.map((tr) => (
                     <button
-                      key={tr}
+                      key={tr.id}
                       type="button"
-                      onClick={() => setForm((p) => ({ ...p, transitionStyle: tr }))}
-                      className={`py-1.5 rounded-lg border text-[11px] font-bold capitalize cursor-pointer ${
-                        form.transitionStyle === tr
+                      onClick={() => setForm((p) => ({ ...p, transitionStyle: tr.id as HeaderAdTransitionStyle }))}
+                      className={`py-1.5 px-1.5 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                        form.transitionStyle === tr.id
                           ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                       }`}
                     >
-                      {tr}
+                      {tr.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Button Motion Effect
+                </label>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                  {AD_CTA_EFFECT_OPTIONS.map((ef) => (
+                    <button
+                      key={ef.id}
+                      type="button"
+                      title={ef.desc}
+                      onClick={() => setForm((p) => ({ ...p, ctaEffect: ef.id as HeaderAdCtaEffect }))}
+                      className={`py-1.5 px-1.5 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                        (form.ctaEffect || 'pulse_glow') === ef.id
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {ef.label}
                     </button>
                   ))}
                 </div>
@@ -954,7 +1009,7 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
               />
             </label>
             <label className="space-y-1 block">
-              <span className="text-[11px] font-bold text-slate-300">Rotate (sec)</span>
+              <span className="text-[11px] font-bold text-slate-300">Show For (sec)</span>
               <input
                 type="number"
                 min={4}
@@ -1012,9 +1067,40 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
 
       {/* Campaign List */}
       <div className="space-y-3">
-        <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
-          Saved Campaigns ({ads.length})
-        </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
+            Saved Campaigns ({ads.length})
+          </h3>
+          {ads.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={() => setSelectedIds(allSelected ? [] : ads.map((a) => a.id))}
+                  className="accent-cyan-400"
+                />
+                Select All
+              </label>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0 || bulkBusy}
+                onClick={() => handleBulkSetActive(true)}
+                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 text-[11px] font-black disabled:opacity-40 cursor-pointer"
+              >
+                Activate Selected ({selectedIds.length})
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0 || bulkBusy}
+                onClick={() => handleBulkSetActive(false)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+              >
+                Pause Selected
+              </button>
+            </div>
+          )}
+        </div>
 
         {loading ? (
           <div className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 flex items-center justify-center gap-2 text-xs text-slate-400">
@@ -1031,14 +1117,26 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
           <div className="grid grid-cols-1 gap-3">
             {ads.map((ad) => {
               const live = isHeaderAdEligibleNow(ad);
+              const checked = selectedIds.includes(ad.id);
               const ctr =
                 ad.impressions > 0 ? ((ad.clicks / ad.impressions) * 100).toFixed(1) : '0.0';
               return (
                 <div
                   key={ad.id}
-                  className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/35 transition-all space-y-3"
+                  className={`p-4 rounded-2xl bg-slate-900/90 border transition-all space-y-3 ${
+                    checked ? 'border-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.18)]' : 'border-slate-800 hover:border-cyan-500/35'
+                  }`}
                 >
                   <div className="flex flex-col xl:flex-row xl:items-center gap-4">
+                    <label className="flex items-center shrink-0 cursor-pointer self-start xl:self-center">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelected(ad.id)}
+                        aria-label={`Select ${ad.campaignName}`}
+                        className="w-4 h-4 accent-cyan-400 cursor-pointer"
+                      />
+                    </label>
                     <div className="xl:w-[430px] shrink-0">
                       <HeaderAdBanner previewAd={ad} variant="desktop" />
                     </div>

@@ -34,7 +34,22 @@ export type HeaderAdAccentTheme =
   | 'purple_blue'
   | 'gold_emerald';
 
-export type HeaderAdTransitionStyle = 'fade' | 'zoom' | 'slide';
+export type HeaderAdTransitionStyle =
+  | 'fade'
+  | 'zoom'
+  | 'slide'
+  | 'slide_up'
+  | 'blur_in'
+  | 'flip';
+
+export type HeaderAdCtaEffect =
+  | 'none'
+  | 'pop'
+  | 'shake'
+  | 'pulse_glow'
+  | 'shimmer'
+  | 'bounce'
+  | 'float';
 
 export type HeaderAdActionType =
   | 'premium'
@@ -45,6 +60,63 @@ export type HeaderAdActionType =
   | 'info';
 
 export type HeaderAdButtonStyle = 'gold' | 'cyan' | 'emerald' | 'ghost';
+
+export const AD_TRANSITION_OPTIONS: Array<{ id: HeaderAdTransitionStyle; label: string }> = [
+  { id: 'fade', label: 'Fade' },
+  { id: 'zoom', label: 'Zoom' },
+  { id: 'slide', label: 'Slide' },
+  { id: 'slide_up', label: 'Slide Up' },
+  { id: 'blur_in', label: 'Blur In' },
+  { id: 'flip', label: '3D Flip' },
+];
+
+export const AD_CTA_EFFECT_OPTIONS: Array<{ id: HeaderAdCtaEffect; label: string; desc: string }> = [
+  { id: 'none', label: 'Static', desc: 'Clean button with no looping motion' },
+  { id: 'pop', label: 'Pop', desc: 'Gentle heartbeat scale pop' },
+  { id: 'shake', label: 'Shake', desc: 'Brief attention-grabbing wiggle' },
+  { id: 'pulse_glow', label: 'Pulse Glow', desc: 'Breathing neon glow halo' },
+  { id: 'shimmer', label: 'Shimmer', desc: 'Sweeping glossy light streak' },
+  { id: 'bounce', label: 'Bounce', desc: 'Subtle vertical hop' },
+  { id: 'float', label: 'Nudge', desc: 'Smooth horizontal nudge' },
+];
+
+export function getAdTransitionClass(style?: HeaderAdTransitionStyle): string {
+  switch (style) {
+    case 'zoom':
+      return 'pb-ad-enter-zoom';
+    case 'slide':
+      return 'pb-ad-enter-slide';
+    case 'slide_up':
+      return 'pb-ad-enter-slide-up';
+    case 'blur_in':
+      return 'pb-ad-enter-blur';
+    case 'flip':
+      return 'pb-ad-enter-flip';
+    case 'fade':
+    default:
+      return 'pb-ad-enter-fade';
+  }
+}
+
+export function getAdCtaEffectClass(effect?: HeaderAdCtaEffect): string {
+  switch (effect) {
+    case 'pop':
+      return 'pb-cta-pop';
+    case 'shake':
+      return 'pb-cta-shake';
+    case 'pulse_glow':
+      return 'pb-cta-pulse-glow';
+    case 'shimmer':
+      return 'pb-cta-shimmer';
+    case 'bounce':
+      return 'pb-cta-bounce';
+    case 'float':
+      return 'pb-cta-float';
+    case 'none':
+    default:
+      return '';
+  }
+}
 
 export interface HeaderAdButton {
   id: string;
@@ -64,6 +136,7 @@ export interface HeaderAd {
   templateId: HeaderAdTemplateId;
   accentTheme: HeaderAdAccentTheme;
   transitionStyle: HeaderAdTransitionStyle;
+  ctaEffect?: HeaderAdCtaEffect;
   videoUrl?: string;
   videoStoragePath?: string;
   posterUrl?: string;
@@ -264,6 +337,7 @@ export const DEFAULT_HEADER_AD: HeaderAd = {
   templateId: 'playbox_premium',
   accentTheme: 'gold_emerald',
   transitionStyle: 'fade',
+  ctaEffect: 'pulse_glow',
   durationSeconds: 12,
   priority: 100,
   rotationSeconds: 10,
@@ -361,6 +435,7 @@ function normalizeHeaderAd(raw: Record<string, any>): HeaderAd {
     templateId: (raw.templateId as HeaderAdTemplateId) || 'playbox_premium',
     accentTheme: (raw.accentTheme as HeaderAdAccentTheme) || 'cyan_blue',
     transitionStyle: (raw.transitionStyle as HeaderAdTransitionStyle) || 'fade',
+    ctaEffect: (raw.ctaEffect as HeaderAdCtaEffect) || 'pulse_glow',
     videoUrl: raw.videoUrl ? String(raw.videoUrl) : '',
     videoStoragePath: raw.videoStoragePath ? String(raw.videoStoragePath) : '',
     posterUrl: raw.posterUrl ? String(raw.posterUrl) : '',
@@ -417,6 +492,7 @@ export async function saveHeaderAd(ad: HeaderAd, isCreate: boolean): Promise<Hea
     templateId: ad.templateId,
     accentTheme: ad.accentTheme,
     transitionStyle: ad.transitionStyle,
+    ctaEffect: ad.ctaEffect || 'pulse_glow',
     videoUrl: (ad.videoUrl || '').trim().slice(0, 2000),
     videoStoragePath: (ad.videoStoragePath || '').trim().slice(0, 500),
     posterUrl: (ad.posterUrl || '').trim().slice(0, 2000),
@@ -453,6 +529,10 @@ export async function toggleHeaderAdActive(id: string, isActive: boolean): Promi
     isActive: Boolean(isActive),
     updatedAt: new Date().toISOString(),
   });
+}
+
+export async function bulkSetHeaderAdsActive(ids: string[], isActive: boolean): Promise<void> {
+  await Promise.all(ids.map((id) => toggleHeaderAdActive(id, isActive)));
 }
 
 export async function deleteHeaderAd(ad: HeaderAd): Promise<void> {

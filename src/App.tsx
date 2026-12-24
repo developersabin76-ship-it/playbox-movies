@@ -110,8 +110,10 @@ export default function App() {
   const [selectedEpisodeNumber, setSelectedEpisodeNumber] = useState<number>(1);
   const [selectedChannel, setSelectedChannel] = useState<TVChannelItem | null>(null);
 
-  // Modals state
+  // Startup readiness gates (keep pure-black logo until behind-the-scenes feeds load)
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [homeDataReady, setHomeDataReady] = useState<boolean>(false);
+  const [firestoreMoviesReady, setFirestoreMoviesReady] = useState<boolean>(false);
   const [isSubscribeModalOpen, setIsSubscribeModalOpen] = useState<boolean>(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [isDeveloperPortalOpen, setIsDeveloperPortalOpen] = useState<boolean>(false);
@@ -206,6 +208,7 @@ export default function App() {
         ...(d.source ? { source: d.source } : {}),
       } as MovieItem));
       setFirestoreMovies(mapped);
+      setFirestoreMoviesReady(true);
     });
     return () => {
       unsubMembership();
@@ -275,6 +278,12 @@ export default function App() {
   const handleCompleteLoading = useCallback(() => {
     setIsLoading(false);
   }, []);
+
+  const handleHomeDataReady = useCallback(() => {
+    setHomeDataReady(true);
+  }, []);
+
+  const isAppDataReady = (activeTab !== 'home' || homeDataReady) && firestoreMoviesReady;
 
   // Watchlist full items for Account Dashboard
   const watchlistFullItems: (MovieItem | SeriesItem)[] = useMemo(() => [
@@ -449,6 +458,7 @@ export default function App() {
             onViewAllSeries={() => setActiveTab('series')}
             onViewAllChannels={() => setActiveTab('channels')}
             onOpenRequestModal={() => setIsRequestModalOpen(true)}
+            onInitialDataReady={handleHomeDataReady}
           />
         )}
 
@@ -788,10 +798,11 @@ export default function App() {
           ========================================== */}
       <MediaCoreLoading
         isOpen={isLoading}
+        isReady={isAppDataReady}
         onComplete={handleCompleteLoading}
-        minDuration={1650}
-        tagline="STREAM • WATCH • ENJOY"
-        allowSkip={true}
+        minDuration={1200}
+        maxWaitMs={12000}
+        allowSkip={false}
       />
 
     </div>

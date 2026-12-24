@@ -315,25 +315,26 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return (
       <div
         ref={containerRef}
-        className="relative w-full aspect-video bg-black rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-cyan-500/30 select-none"
+        className="flex flex-col w-full bg-black rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-cyan-500/30 select-none"
       >
-        <iframe
-          src={resolvedEmbedSrc}
-          title={title}
-          className="w-full h-full border-0"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        />
-        <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-950/85 border border-cyan-400/40 text-cyan-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5 pointer-events-none shadow">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-          PLAYBOX Player
+        <div className="relative w-full aspect-video bg-black">
+          <iframe
+            src={resolvedEmbedSrc}
+            title={title}
+            className="w-full h-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+          <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-950/85 border border-cyan-400/40 text-cyan-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5 pointer-events-none shadow">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            PLAYBOX Player
+          </div>
         </div>
         <VideoAdOverlay
           category={adCategory}
           isPlaying={true}
           mediaKey={activeSourceUrl}
-          bottomOffsetClass="bottom-12 sm:bottom-14"
         />
       </div>
     );
@@ -345,8 +346,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       onMouseMove={handleMouseMove}
       onTouchStart={handleMouseMove}
       onMouseLeave={() => isPlaying && setShowControls(false)}
-      className="relative w-full aspect-video bg-black rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-blue-950/60 select-none group"
+      className="flex flex-col w-full bg-black rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-blue-950/60 select-none group"
     >
+      <div className="relative w-full aspect-video bg-black overflow-hidden">
       {/* HTML5 Video Element */}
       <video
         ref={videoRef}
@@ -396,15 +398,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           )}
         </div>
       )}
-
-      {/* Non-obstructing footer Video Ad Overlay */}
-      <VideoAdOverlay
-        category={adCategory}
-        isPlaying={isPlaying && !playerError && !isLoading}
-        currentTimeSeconds={currentTime}
-        mediaKey={activeSourceUrl}
-        bottomOffsetClass="bottom-16 sm:bottom-20"
-      />
 
       {/* Overlay Top Bar (Title & Back/Info) */}
       <div
@@ -625,6 +618,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           </div>
         </div>
       </div>
+      </div>
+      <VideoAdOverlay
+        category={adCategory}
+        isPlaying={isPlaying && !playerError && !isLoading}
+        currentTimeSeconds={currentTime}
+        mediaKey={activeSourceUrl}
+      />
     </div>
   );
 };

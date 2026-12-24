@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Bookmark,
   BookmarkCheck,
-  Share2,
   Tv2,
   Sparkles,
   Info,
@@ -288,14 +287,6 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
                 >
                   {isSavedInWatchlist ? <BookmarkCheck className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
                   {isSavedInWatchlist ? 'In Watchlist' : 'Add to Watchlist'}
-                </button>
-
-                <button
-                  onClick={handleShare}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  {copiedLink ? 'Link Copied!' : 'Share'}
                 </button>
 
                 {isAdmin && onImportToLibrary && (

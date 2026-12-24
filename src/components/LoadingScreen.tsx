@@ -6,14 +6,14 @@ export interface LoadingScreenProps {
   minDuration?: number;
 }
 
-export const LoadingScreen: React.FC<LoadingScreenProps> = ({ onComplete, minDuration = 2600 }) => {
+export const LoadingScreen: React.FC<LoadingScreenProps> = ({ onComplete, minDuration = 1200 }) => {
   return (
     <MediaCoreLoading
       isOpen={true}
+      isReady={true}
       onComplete={onComplete}
       minDuration={minDuration}
-      tagline="STREAM • WATCH • ENJOY"
-      allowSkip={true}
+      allowSkip={false}
     />
   );
 };

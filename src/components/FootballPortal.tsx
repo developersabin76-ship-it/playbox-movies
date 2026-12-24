@@ -2352,14 +2352,14 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
               </button>
             </div>
 
-            <div className="relative aspect-video bg-black w-full">
-              {isResolvingVideo ? (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-slate-300 bg-[#050814]">
-                  <Loader2 className="w-9 h-9 text-fuchsia-400 animate-spin" />
-                  <p className="text-xs sm:text-sm font-semibold">Loading direct match highlight...</p>
-                </div>
-              ) : activeYtVideoId && isValidYouTubeId(activeYtVideoId) ? (
-                <>
+            <div className="flex flex-col bg-black w-full">
+              <div className="relative aspect-video bg-black w-full">
+                {isResolvingVideo ? (
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-slate-300 bg-[#050814]">
+                    <Loader2 className="w-9 h-9 text-fuchsia-400 animate-spin" />
+                    <p className="text-xs sm:text-sm font-semibold">Loading direct match highlight...</p>
+                  </div>
+                ) : activeYtVideoId && isValidYouTubeId(activeYtVideoId) ? (
                   <iframe
                     key={activeYtVideoId}
                     src={buildDirectYouTubeEmbedUrl(activeYtVideoId)}
@@ -2369,23 +2369,25 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
                     allowFullScreen
                     referrerPolicy="strict-origin-when-cross-origin"
                   />
-                  <VideoAdOverlay
-                    category="football"
-                    isPlaying={!isResolvingVideo && !videoResolveError && Boolean(activeYtVideoId)}
-                    mediaKey={`${activeVideo.id}_${activeYtVideoId}`}
-                    bottomOffsetClass="bottom-14 sm:bottom-16"
-                  />
-                </>
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#050814]">
-                  <Video className="w-10 h-10 text-fuchsia-400/70" />
-                  <p className="text-sm font-semibold text-slate-200">
-                    {videoResolveError || 'Direct highlight clip is temporarily unavailable.'}
-                  </p>
-                  <p className="text-xs text-slate-400 max-w-md">
-                    Pick another match highlight below to keep watching directly inside PLAYBOX.
-                  </p>
-                </div>
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#050814]">
+                    <Video className="w-10 h-10 text-fuchsia-400/70" />
+                    <p className="text-sm font-semibold text-slate-200">
+                      {videoResolveError || 'Direct highlight clip is temporarily unavailable.'}
+                    </p>
+                    <p className="text-xs text-slate-400 max-w-md">
+                      Pick another match highlight below to keep watching directly inside PLAYBOX.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {activeYtVideoId && isValidYouTubeId(activeYtVideoId) && !isResolvingVideo && !videoResolveError && (
+                <VideoAdOverlay
+                  category="football"
+                  isPlaying={true}
+                  mediaKey={`${activeVideo.id}_${activeYtVideoId}`}
+                />
               )}
             </div>
 

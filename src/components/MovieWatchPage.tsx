@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
-  Share2,
   Download,
   CheckCircle2,
   Star,
@@ -11,7 +10,8 @@ import {
   Play,
   Check,
   CreditCard,
-  Film
+  Film,
+  Loader2
 } from 'lucide-react';
 import { MovieItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
@@ -19,6 +19,62 @@ import { updateWatchHistoryProgress, addDownloadItem } from '../services/content
 import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
 import { MediaActionsMenu } from './MediaActionsMenu';
 import { extractNumericTmdbId, isPoisonedFallbackVideoUrl } from '../utils/trailerUtils';
+import {
+  TmdbItem,
+  fetchPopularMovies,
+  fetchTrendingMovies,
+  fetchTopRatedMovies,
+  fetchNowPlayingMovies,
+  fetchUpcomingMovies,
+  getTmdbPosterUrl,
+  getTmdbBackdropUrl,
+  getTmdbTitle,
+  getTmdbYear,
+  NO_POSTER_PLACEHOLDER,
+} from '../services/tmdbService';
+
+const INFINITE_FEEDS = [
+  fetchPopularMovies,
+  fetchTrendingMovies,
+  fetchTopRatedMovies,
+  fetchNowPlayingMovies,
+  fetchUpcomingMovies,
+];
+
+function tmdbItemToMovieItem(it: TmdbItem): MovieItem {
+  const title = getTmdbTitle(it);
+  const year = Number(getTmdbYear(it)) || new Date().getFullYear();
+  const nowIso = new Date().toISOString();
+  return {
+    id: `tmdb_${it.id}`,
+    slug: `tmdb-${it.id}`,
+    title,
+    originalTitle: (it as any).original_title || (it as any).original_name || title,
+    description: it.overview || '',
+    posterUrl: getTmdbPosterUrl(it.poster_path, 'w500'),
+    backdropUrl: getTmdbBackdropUrl(it.backdrop_path || it.poster_path, 'original'),
+    videoUrl: '',
+    trailerUrl: '',
+    genres: ['Cinema'],
+    year,
+    duration: '—',
+    country: 'International',
+    cast: [],
+    ageRating: 'PG-13',
+    quality: 'HD',
+    rating: it.vote_average ? Number(Number(it.vote_average).toFixed(1)) : 0,
+    language: ((it as any).original_language || 'EN').toUpperCase(),
+    access: 'FREE',
+    downloadEnabled: false,
+    isFeatured: false,
+    isPopular: true,
+    status: 'PUBLISHED',
+    director: 'PLAYBOX',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    tmdbId: it.id,
+  } as MovieItem;
+}
 
 interface MovieWatchPageProps {
   movie: MovieItem;
@@ -41,7 +97,6 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
   onToggleWatchlist,
   isWatchlisted
 }) => {
-  const [isCopiedShare, setIsCopiedShare] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
 
@@ -55,7 +110,81 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
 
   useEffect(() => {
     setIsPlayingTrailer(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, [movie.id]);
+
+  // Continuous infinite movie feed (no end page) below the preview player
+  const [infiniteMovies, setInfiniteMovies] = useState<MovieItem[]>(() =>
+    allMovies.filter((m) => m.id !== movie.id)
+  );
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const cursorRef = React.useRef<{ feedIdx: number; page: number }>({ feedIdx: 0, page: 1 });
+  const loadingLockRef = React.useRef(false);
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const seenIdsRef = React.useRef<Set<string>>(new Set([movie.id, ...allMovies.map((m) => m.id)]));
+
+  const loadNextInfiniteBatch = React.useCallback(async () => {
+    if (loadingLockRef.current) return;
+    loadingLockRef.current = true;
+    setIsLoadingMore(true);
+    try {
+      const { feedIdx, page } = cursorRef.current;
+      const fetcher = INFINITE_FEEDS[feedIdx % INFINITE_FEEDS.length];
+      const data = await fetcher(page);
+      const raw = (data?.results || []).filter((it) => it && it.id && (it.title || it.name));
+      const fresh: MovieItem[] = [];
+      for (const it of raw) {
+        const key = `tmdb_${it.id}`;
+        if (seenIdsRef.current.has(key)) continue;
+        seenIdsRef.current.add(key);
+        fresh.push(tmdbItemToMovieItem(it));
+      }
+      if (fresh.length > 0) {
+        setInfiniteMovies((prev) => [...prev, ...fresh]);
+      }
+      const maxPages = Math.max(1, Math.min(data?.total_pages || 1, 50));
+      if (page >= maxPages || raw.length === 0) {
+        cursorRef.current = { feedIdx: (feedIdx + 1) % INFINITE_FEEDS.length, page: 1 };
+      } else {
+        cursorRef.current = { feedIdx, page: page + 1 };
+      }
+    } catch {
+      // Advance cursor so user can continue seamlessly on next scroll trigger
+      cursorRef.current = {
+        feedIdx: (cursorRef.current.feedIdx + 1) % INFINITE_FEEDS.length,
+        page: 1,
+      };
+    } finally {
+      loadingLockRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, []);
+
+  // Ensure initial infinite shelf is well populated right away
+  useEffect(() => {
+    if (infiniteMovies.length < 18) {
+      loadNextInfiniteBatch();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // IntersectionObserver automatically loads next batch before user reaches the bottom (no end page)
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadNextInfiniteBatch();
+        }
+      },
+      { rootMargin: '500px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadNextInfiniteBatch]);
 
   // Subscription entitlement check
   const isSubscribed = Boolean(
@@ -103,16 +232,8 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
     setTimeout(() => setDownloadSuccess(false), 3000);
   };
 
-  const handleShare = () => {
-    navigator.clipboard?.writeText?.(window.location.href);
-    setIsCopiedShare(true);
-    setTimeout(() => setIsCopiedShare(false), 2000);
-  };
-
-  const relatedMovies = allMovies
-    .filter((m) => m.id !== movie.id)
-    .slice(0, 12);
-  const topShelfMovies = relatedMovies.slice(0, 10);
+  const relatedMovies = infiniteMovies.filter((m) => m.id !== movie.id);
+  const topShelfMovies = relatedMovies.slice(0, 12);
 
   return (
     <div className="min-h-screen bg-[#070b14] text-white pb-20 pt-4 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto select-none">
@@ -159,17 +280,6 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
           >
             {isWatchlisted ? <Check className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
             <span className="hidden sm:inline">{isWatchlisted ? 'In My List' : '+ My List'}</span>
-          </button>
-
-          {/* Share Button */}
-          <button
-            type="button"
-            onClick={handleShare}
-            aria-label="Share movie"
-            className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <Share2 className="w-4 h-4 text-blue-400" />
-            <span className="hidden sm:inline">{isCopiedShare ? 'Copied!' : 'Share'}</span>
           </button>
 
           {/* Discreet Options / Permitted Download Menu (outside video viewing area) */}
@@ -222,10 +332,10 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
         </section>
       )}
 
-      {/* Main Video Player or Premium Barrier / In-App Trailer Stream */}
-      <div className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden bg-black aspect-video border border-blue-950/70 shadow-2xl mb-6">
+      {/* Main Video Player or Premium Barrier / In-App Trailer Stream (with docked footer ad below video) */}
+      <div className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden bg-black border border-blue-950/70 shadow-2xl mb-6">
         {showTrailerPlayer ? (
-          <div className="relative w-full h-full bg-black flex flex-col">
+          <div className="relative w-full bg-black flex flex-col">
             {hasDirectPlayableVideo && (
               <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
                 <button
@@ -238,10 +348,6 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
                 </button>
               </div>
             )}
-            <div className="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider hidden sm:flex items-center gap-1 shadow">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-              PLAYBOX TRAILER
-            </div>
             <InSiteYouTubeTrailer
               title={movie.title}
               year={movie.year}
@@ -250,6 +356,9 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
               initialTrailerUrl={rawTrailerUrl}
               posterUrl={movie.backdropUrl || movie.posterUrl}
               autoplay={true}
+              showBadge={false}
+              className="w-full"
+              videoHeightClass="aspect-video"
             />
           </div>
         ) : isMovieLocked ? (
@@ -417,53 +526,76 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
         </div>
       </div>
 
-      {/* Recommended Related Movies Row */}
-      {relatedMovies.length > 0 && (
-        <div className="space-y-4">
+      {/* Endless Infinite Movies Feed (No End Page) */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-base sm:text-lg font-black text-white tracking-wide flex items-center gap-2">
-            <Film className="w-4 h-4 text-blue-400" /> More Movies You Might Like
+            <Film className="w-4 h-4 text-cyan-400" /> Keep Exploring Movies
           </h2>
+          <span className="text-[11px] text-slate-400">{relatedMovies.length} loaded · scroll for more</span>
+        </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-            {relatedMovies.map((m) => (
-              <div
-                key={m.id}
-                onClick={() => onSelectMovie(m)}
-                className="group relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-blue-500/60 cursor-pointer transition-all flex flex-col shadow-lg"
-              >
-                <div className="relative aspect-[2/3] w-full overflow-hidden bg-black">
-                  <img
-                    src={m.posterUrl}
-                    alt={m.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
-                  <span className="absolute top-2 right-2 px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-600 text-white">
-                    {m.quality ? 'HD' : '1080p'}
-                  </span>
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
-                    <div className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg">
-                      <Play className="w-4 h-4 fill-current translate-x-0.5" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-2.5">
-                  <h3 className="text-xs font-bold text-white group-hover:text-blue-400 transition-colors truncate">
-                    {m.title}
-                  </h3>
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-                    <span>{m.year}</span>
-                    <span className="flex items-center gap-0.5 text-amber-400 font-bold">
-                      <Star className="w-2.5 h-2.5 fill-current" /> {m.rating || 9.2}
-                    </span>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+          {relatedMovies.map((m) => (
+            <div
+              key={m.id}
+              onClick={() => onSelectMovie(m)}
+              className="group relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-cyan-400/60 cursor-pointer transition-all flex flex-col shadow-lg"
+            >
+              <div className="relative aspect-[2/3] w-full overflow-hidden bg-black">
+                <img
+                  src={m.posterUrl || NO_POSTER_PLACEHOLDER}
+                  alt={m.title}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = NO_POSTER_PLACEHOLDER;
+                  }}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
+                  <div className="w-9 h-9 rounded-full bg-cyan-400 text-slate-950 flex items-center justify-center shadow-lg">
+                    <Play className="w-4 h-4 fill-current translate-x-0.5" />
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
+
+              <div className="p-2.5">
+                <h3 className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
+                  {m.title}
+                </h3>
+                <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
+                  <span>{m.year}</span>
+                  <span className="flex items-center gap-0.5 text-amber-400 font-bold">
+                    <Star className="w-2.5 h-2.5 fill-current" /> {m.rating || '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
-      )}
+
+        {/* Infinite Scroll Sentinel */}
+        <div ref={sentinelRef} className="py-8 flex flex-col items-center justify-center gap-3">
+          {isLoadingMore ? (
+            <div className="flex items-center gap-2 text-xs text-cyan-300 font-semibold">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Loading more movies...</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={loadNextInfiniteBatch}
+              className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-cyan-400/50 text-xs font-bold text-slate-200 cursor-pointer transition-colors"
+            >
+              Load More Movies
+            </button>
+          )}
+        </div>
+      </div>
 
     </div>
   );

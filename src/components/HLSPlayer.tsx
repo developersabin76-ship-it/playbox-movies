@@ -237,127 +237,129 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
   };
 
   return (
-    <div
-      onTouchStart={() => setShowControls(true)}
-      onClick={() => setShowControls(true)}
-      className="relative w-full h-full bg-slate-950 flex flex-col justify-center items-center overflow-hidden group select-none"
-    >
-      {/* Loading Overlay */}
-      {isLoading && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 text-white p-4">
-          <PlayBoxLoader label="Connecting to live stream..." />
-        </div>
-      )}
-
-      {/* Error Overlay */}
-      {errorMessage && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/95 text-white p-6 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-red-950/80 border border-red-800/80 flex items-center justify-center mb-3 text-red-400">
-            <AlertCircle className="w-8 h-8" />
+    <div className="flex flex-col w-full h-full bg-slate-950 overflow-hidden select-none">
+      <div
+        onTouchStart={() => setShowControls(true)}
+        onClick={() => setShowControls(true)}
+        className="relative w-full flex-1 min-h-0 bg-black flex flex-col justify-center items-center overflow-hidden group select-none"
+      >
+        {/* Loading Overlay */}
+        {isLoading && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 text-white p-4">
+            <PlayBoxLoader label="Connecting to live stream..." />
           </div>
-          <h4 className="text-base font-black text-red-400 mb-2">Stream Playback Failed</h4>
-          <p className="text-xs text-slate-300 max-w-md leading-relaxed mb-6 font-medium">
-            {errorMessage}
-          </p>
+        )}
+
+        {/* Error Overlay */}
+        {errorMessage && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/95 text-white p-6 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-red-950/80 border border-red-800/80 flex items-center justify-center mb-3 text-red-400">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <h4 className="text-base font-black text-red-400 mb-2">Stream Playback Failed</h4>
+            <p className="text-xs text-slate-300 max-w-md leading-relaxed mb-6 font-medium">
+              {errorMessage}
+            </p>
+            <button
+              onClick={handleRetry}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-transform flex items-center gap-2 shadow-lg"
+            >
+              <RotateCcw className="w-4 h-4" /> Retry Connection
+            </button>
+          </div>
+        )}
+
+        {/* Video Element */}
+        <video
+          ref={videoRef}
+          poster={poster}
+          playsInline
+          muted={isMuted}
+          onClick={togglePlay}
+          onError={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsLoading(false);
+            reportError("The live stream is currently offline or unreachable.");
+          }}
+          className="w-full h-full object-contain cursor-pointer"
+        />
+
+        {/* Unmute helper */}
+        {isMuted && isPlaying && !errorMessage && !isLoading && (
           <button
-            onClick={handleRetry}
-            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-transform flex items-center gap-2 shadow-lg"
+            onClick={toggleMute}
+            className="absolute top-4 left-4 z-20 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce"
           >
-            <RotateCcw className="w-4 h-4" /> Retry Connection
+            <VolumeX className="w-4 h-4" /> Tap to Unmute Audio
           </button>
-        </div>
-      )}
+        )}
 
-      {/* Video Element */}
-      <video
-        ref={videoRef}
-        poster={poster}
-        playsInline
-        muted={isMuted}
-        onClick={togglePlay}
-        onError={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsLoading(false);
-          reportError("The live stream is currently offline or unreachable.");
-        }}
-        className="w-full h-full object-contain cursor-pointer"
-      />
+        {/* Control Overlay — visible on hover, pause, or touch */}
+        {!errorMessage && (
+          <div
+            className={`absolute bottom-0 inset-x-0 z-20 p-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent transition-opacity flex items-center justify-between text-white gap-2 sm:gap-3 ${
+              !isPlaying || showControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 sm:gap-3">
+              <button
+                onClick={togglePlay}
+                aria-label={isPlaying ? 'Pause live TV' : 'Play live TV'}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-amber-500 hover:text-slate-950 text-white transition-colors cursor-pointer"
+              >
+                {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+              </button>
 
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <button
+                  onClick={toggleMute}
+                  aria-label={isMuted ? 'Unmute live TV' : 'Mute live TV'}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  {isMuted || volume === 0 ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-cyan-400" />}
+                </button>
+                <input
+                  type="range"
+                  aria-label="Live TV volume"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={isMuted ? 0 : volume}
+                  onChange={handleVolumeChange}
+                  className="hidden sm:block w-24 accent-amber-500 cursor-pointer"
+                />
+              </div>
+
+              {title && (
+                <span className="text-xs font-bold text-slate-300 hidden md:inline truncate max-w-[200px]">
+                  {title}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-600 text-white tracking-wider">
+                LIVE
+              </span>
+              <button
+                onClick={toggleFullscreen}
+                aria-label="Fullscreen live TV"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <Maximize className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Docked footer advertisement strictly outside the video viewing frame */}
       <VideoAdOverlay
         category="tv"
         isPlaying={isPlaying && !errorMessage}
         mediaKey={`tv_${streamUrl}`}
-        bottomOffsetClass="bottom-14 sm:bottom-16"
       />
-
-      {/* Unmute helper */}
-      {isMuted && isPlaying && !errorMessage && !isLoading && (
-        <button
-          onClick={toggleMute}
-          className="absolute top-4 left-4 z-20 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce"
-        >
-          <VolumeX className="w-4 h-4" /> Tap to Unmute Audio
-        </button>
-      )}
-
-      {/* Control Overlay — visible on hover, pause, or touch */}
-      {!errorMessage && (
-        <div
-          className={`absolute bottom-0 inset-x-0 z-20 p-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent transition-opacity flex items-center justify-between text-white gap-2 sm:gap-3 ${
-            !isPlaying || showControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-          }`}
-        >
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            <button
-              onClick={togglePlay}
-              aria-label={isPlaying ? 'Pause live TV' : 'Play live TV'}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-amber-500 hover:text-slate-950 text-white transition-colors cursor-pointer"
-            >
-              {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
-            </button>
-
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                onClick={toggleMute}
-                aria-label={isMuted ? 'Unmute live TV' : 'Mute live TV'}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
-              >
-                {isMuted || volume === 0 ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-cyan-400" />}
-              </button>
-              <input
-                type="range"
-                aria-label="Live TV volume"
-                min="0"
-                max="1"
-                step="0.05"
-                value={isMuted ? 0 : volume}
-                onChange={handleVolumeChange}
-                className="hidden sm:block w-24 accent-amber-500 cursor-pointer"
-              />
-            </div>
-
-            {title && (
-              <span className="text-xs font-bold text-slate-300 hidden md:inline truncate max-w-[200px]">
-                {title}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-600 text-white tracking-wider">
-              LIVE
-            </span>
-            <button
-              onClick={toggleFullscreen}
-              aria-label="Fullscreen live TV"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <Maximize className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

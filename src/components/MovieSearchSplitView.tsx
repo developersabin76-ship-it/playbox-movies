@@ -375,7 +375,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
         type: 'movie',
         title: `${m.title} (1080p)`,
         subtitle: (m as any).isApiStore
-          ? `Agasobanuye Cinema • TMDB API Store • ${m.year || 2026}`
+          ? `PLAYBOX Catalog • ${m.year || 2026}`
           : `Agasobanuye • ${m.director || 'Junior Giti'} • ${m.year || 2026}`,
         posterUrl: m.posterUrl,
         videoUrl: m.videoUrl,
@@ -806,7 +806,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
           {isSearchingApiStore && (
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-red-300">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-red-400 shrink-0" />
-              <span className="font-semibold truncate">Searching API Store (TMDB & Database)...</span>
+              <span className="font-semibold truncate">Searching movies &amp; series...</span>
             </div>
           )}
 

@@ -411,6 +411,136 @@ h1, h2, h3, .display-heading {
   animation: pb-ad-glow-text 3.6s ease-in-out infinite;
 }
 
+@keyframes pb-ad-enter-slide-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pb-ad-enter-blur {
+  from { opacity: 0; filter: blur(8px); transform: scale(1.02); }
+  to { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+
+@keyframes pb-ad-enter-flip {
+  from { opacity: 0; transform: perspective(700px) rotateX(-16deg) translateY(8px); }
+  to { opacity: 1; transform: perspective(700px) rotateX(0) translateY(0); }
+}
+
+/* CTA Button Motion Effects (configurable per ad) */
+@keyframes pb-cta-pop {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.09); }
+  28% { transform: scale(0.98); }
+  42% { transform: scale(1.04); }
+  56% { transform: scale(1); }
+}
+
+@keyframes pb-cta-shake {
+  0%, 72%, 100% { transform: translateX(0) rotate(0deg); }
+  76% { transform: translateX(-3px) rotate(-1.5deg); }
+  80% { transform: translateX(3px) rotate(1.5deg); }
+  84% { transform: translateX(-2.5px) rotate(-1deg); }
+  88% { transform: translateX(2.5px) rotate(1deg); }
+  92% { transform: translateX(-1px) rotate(0deg); }
+}
+
+@keyframes pb-cta-pulse-glow {
+  0%, 100% { box-shadow: 0 0 10px rgba(34, 211, 238, 0.35); transform: scale(1); }
+  50% { box-shadow: 0 0 24px rgba(34, 211, 238, 0.85), 0 0 32px rgba(250, 204, 21, 0.35); transform: scale(1.03); }
+}
+
+@keyframes pb-cta-bounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  70% { transform: translateY(-4px); }
+  80% { transform: translateY(0); }
+  88% { transform: translateY(-2px); }
+}
+
+@keyframes pb-cta-float {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+@keyframes pb-cta-shimmer {
+  0% { background-position: -180% 0; }
+  100% { background-position: 180% 0; }
+}
+
+@keyframes pb-ad-ticker {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.pb-ad-enter-slide-up {
+  animation: pb-ad-enter-slide-up 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-ad-enter-blur {
+  animation: pb-ad-enter-blur 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-ad-enter-flip {
+  animation: pb-ad-enter-flip 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-cta-pop {
+  animation: pb-cta-pop 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pb-cta-shake {
+  animation: pb-cta-shake 3.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pb-cta-pulse-glow {
+  animation: pb-cta-pulse-glow 2s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.pb-cta-bounce {
+  animation: pb-cta-bounce 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pb-cta-float {
+  animation: pb-cta-float 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pb-cta-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.pb-cta-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.45) 50%, transparent 75%);
+  background-size: 220% 100%;
+  animation: pb-cta-shimmer 2.4s linear infinite;
+  pointer-events: none;
+}
+
+.pb-ad-ticker-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: pb-ad-ticker 18s linear infinite;
+}
+
+@keyframes pb-ad-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.pb-ad-progress-bar {
+  transform-origin: left center;
+  animation-name: pb-ad-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pb-ad-aurora-bg,
   .pb-ad-streak,
@@ -419,8 +549,18 @@ h1, h2, h3, .display-heading {
   .pb-ad-enter-fade,
   .pb-ad-enter-zoom,
   .pb-ad-enter-slide,
-  .pb-ad-glow-text {
+  .pb-ad-enter-slide-up,
+  .pb-ad-enter-blur,
+  .pb-ad-enter-flip,
+  .pb-ad-glow-text,
+  .pb-cta-pop,
+  .pb-cta-shake,
+  .pb-cta-pulse-glow,
+  .pb-cta-bounce,
+  .pb-cta-float,
+  .pb-cta-shimmer::after,
+  .pb-ad-ticker-track,
+  .pb-ad-progress-bar {
     animation: none !important;
   }
 }
-

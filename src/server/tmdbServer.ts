@@ -276,7 +276,7 @@ async function isYouTubeEmbeddable(videoId: string): Promise<{ ok: boolean; titl
       `https://www.youtube.com/watch?v=${videoId}`
     )}&format=json`;
     const resp = await axios.get(url, {
-      timeout: 4500,
+      timeout: 2000,
       validateStatus: () => true,
     });
     if (resp.status === 200 && resp.data?.html) {
@@ -333,7 +333,7 @@ async function searchYouTubeTrailerIds(query: string): Promise<string[]> {
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Accept-Language": "en-US,en;q=0.9",
       },
-      timeout: 7000,
+      timeout: 4000,
     });
     const html = typeof resp.data === "string" ? resp.data : "";
     const matches = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/g) || [];
@@ -383,24 +383,34 @@ export async function handleResolveTrailer(req: Request, res: Response) {
   const triedIds = new Set<string>();
   let authoritativeTitle = rawTitle;
 
-  const tryVerifyAndAdd = async (cand: TrailerCandidate, requireTitleMatch: boolean) => {
-    if (triedIds.has(cand.videoId) || verifiedCandidates.length >= 4) return;
+  const verifyCandidate = async (cand: TrailerCandidate, requireTitleMatch: boolean): Promise<TrailerCandidate | null> => {
+    if (triedIds.has(cand.videoId)) return null;
     triedIds.add(cand.videoId);
     const check = await isYouTubeEmbeddable(cand.videoId);
-    if (!check.ok) return;
+    if (!check.ok) return null;
     if (requireTitleMatch && authoritativeTitle) {
       if (!titleMatchesStrictly(check.title, authoritativeTitle)) {
-        return;
+        return null;
       }
-      // For YouTube search fallback, require trailer/teaser keyword in title
       if (cand.source === "youtube_search" && check.title && !/\b(trailer|teaser|official|preview)\b/i.test(check.title)) {
-        return;
+        return null;
       }
     }
-    verifiedCandidates.push({
+    return {
       ...cand,
       name: cand.name && cand.name !== "Official Trailer" ? cand.name : check.title || "Official Trailer",
-    });
+    };
+  };
+
+  const tryVerifyBatch = async (batch: TrailerCandidate[], requireTitleMatch: boolean, maxAdd = 4) => {
+    const slice = batch.filter((c) => !triedIds.has(c.videoId)).slice(0, 6);
+    if (slice.length === 0) return;
+    const results = await Promise.all(slice.map((c) => verifyCandidate(c, requireTitleMatch)));
+    for (const hit of results) {
+      if (hit && verifiedCandidates.length < maxAdd) {
+        verifiedCandidates.push(hit);
+      }
+    }
   };
 
   // 1. Resolve exact TMDB ID ONLY (never blind-pick searchData.results[0])
@@ -419,11 +429,8 @@ export async function handleResolveTrailer(req: Request, res: Response) {
         const allVidData = await fetchFromTmdb(`/${rawType}/${rawTmdbId}/videos`, {});
         ranked = rankTmdbVideos(allVidData?.results || [], rawTmdbId);
       }
-      // Trust TMDB videos returned directly for this exact numeric TMDB ID
-      for (const cand of ranked.slice(0, 6)) {
-        if (verifiedCandidates.length >= 4) break;
-        await tryVerifyAndAdd(cand, false);
-      }
+      // Trust TMDB videos returned directly for this exact numeric TMDB ID (verified in parallel for speed)
+      await tryVerifyBatch(ranked.slice(0, 6), false, 6);
     } catch {
       // Exact TMDB lookup failed; fall through only to strictly title-matched checks
     }
@@ -458,10 +465,7 @@ export async function handleResolveTrailer(req: Request, res: Response) {
           vidData = await fetchFromTmdb(`/${rawType}/${tmdbIdToUse}/videos`, {});
           ranked = rankTmdbVideos(vidData?.results || [], tmdbIdToUse);
         }
-        for (const cand of ranked.slice(0, 6)) {
-          if (verifiedCandidates.length >= 4) break;
-          await tryVerifyAndAdd(cand, false);
-        }
+        await tryVerifyBatch(ranked.slice(0, 6), false, 6);
       }
     } catch {
       // ignore and verify seedKey/YouTube strictly below
@@ -470,31 +474,30 @@ export async function handleResolveTrailer(req: Request, res: Response) {
 
   // 2. If TMDB had no embeddable video for this exact ID, validate seedKey strictly against title
   if (verifiedCandidates.length === 0 && /^[a-zA-Z0-9_-]{11}$/.test(seedKey)) {
-    await tryVerifyAndAdd(
-      { videoId: seedKey, name: "Official Trailer", source: "tmdb", official: true, type: "Trailer", tmdbId: tmdbIdToUse || undefined },
-      Boolean(authoritativeTitle)
+    await tryVerifyBatch(
+      [{ videoId: seedKey, name: "Official Trailer", source: "tmdb", official: true, type: "Trailer", tmdbId: tmdbIdToUse || undefined }],
+      Boolean(authoritativeTitle),
+      4
     );
   }
 
-  // 3. Final fallback: live YouTube search WITH strict oEmbed movie-title verification
+  // 3. Final fallback: live YouTube search WITH strict oEmbed movie-title verification (in parallel)
   if (verifiedCandidates.length === 0 && authoritativeTitle) {
     const queryParts = [authoritativeTitle];
     if (/^\d{4}$/.test(rawYear)) queryParts.push(rawYear);
     queryParts.push(rawType === "tv" ? "official series trailer" : "official trailer");
     const ytIds = await searchYouTubeTrailerIds(queryParts.join(" "));
-    for (const id of ytIds) {
-      if (verifiedCandidates.length >= 3) break;
-      await tryVerifyAndAdd(
-        {
-          videoId: id,
-          name: "Official Trailer",
-          source: "youtube_search",
-          type: "Trailer",
-          tmdbId: tmdbIdToUse || undefined,
-        },
-        true
-      );
-    }
+    await tryVerifyBatch(
+      ytIds.slice(0, 6).map((id) => ({
+        videoId: id,
+        name: "Official Trailer",
+        source: "youtube_search" as const,
+        type: "Trailer",
+        tmdbId: tmdbIdToUse || undefined,
+      })),
+      true,
+      4
+    );
   }
 
   const payload = {
