@@ -6,9 +6,11 @@ import dotenv from "dotenv";
 import axios from "axios";
 import * as cheerio from "cheerio";
 import helmet from "helmet";
+import bcrypt from "bcryptjs";
 
-import { initializeDatabase } from "./src/server/db/schema.js";
-import { authenticateToken, apiRateLimiter } from "./src/server/middleware/auth.js";
+import { initializeDatabase, db } from "./src/server/db/schema.js";
+import { UserRepository } from "./src/server/db/userRepository.js";
+import { authenticateToken, apiRateLimiter, generateToken, loginRateLimiter } from "./src/server/middleware/auth.js";
 import { authRouter } from "./src/server/api/authRouter.js";
 import { moviesRouter } from "./src/server/api/moviesRouter.js";
 import { adminRouter } from "./src/server/api/adminRouter.js";
@@ -958,22 +960,76 @@ Each item must have:
     }
   });
 
-  // Admin Authentication Verification Endpoint
-  app.post("/api/admin/verify-login", (req: Request, res: Response) => {
-    const { username, password } = req.body;
-    // Secure verification
-    if (username === "lionel" && password === "sabinstream2026") {
-      return res.json({
-        success: true,
-        admin: {
-          name: "Lionel Sabin",
-          role: "administrator",
-          sessionToken: `ls_admin_${Date.now()}`
-        }
-      });
-    } else {
+  // Admin Authentication Verification Endpoint (SQLite bcrypt-backed, rate-limited)
+  app.post("/api/admin/verify-login", loginRateLimiter, (req: Request, res: Response) => {
+    const identifier = String(req.body?.username || req.body?.email || "").trim();
+    const password = String(req.body?.password || "");
+    if (!identifier || !password) {
+      return res.status(400).json({ success: false, message: "Username/email and password are required." });
+    }
+    const userWithHash = identifier.includes("@")
+      ? UserRepository.findByEmail(identifier)
+      : UserRepository.findByUsername(identifier);
+    if (!userWithHash || userWithHash.role !== "admin" || userWithHash.status !== "active") {
       return res.status(401).json({ success: false, message: "Invalid administrator credentials." });
     }
+    const isMatch = bcrypt.compareSync(password, userWithHash.password_hash);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: "Invalid administrator credentials." });
+    }
+    UserRepository.updateLastLogin(userWithHash.id);
+    const token = generateToken(userWithHash);
+    return res.json({
+      success: true,
+      admin: {
+        id: userWithHash.id,
+        name: userWithHash.username,
+        email: userWithHash.email,
+        role: userWithHash.role,
+        sessionToken: token,
+      },
+    });
+  });
+
+  // Public-safe hybrid architecture status endpoint (exposes zero secrets or PII)
+  app.get("/api/system/status", (_req: Request, res: Response) => {
+    const tablesToCount = [
+      "movies",
+      "tv_shows",
+      "seasons",
+      "episodes",
+      "video_sources",
+      "genres",
+      "admin_audit_logs",
+      "system_settings",
+      "analytics_daily_sections",
+    ];
+    const tables: Record<string, number> = {};
+    let sqliteConnected = true;
+    let journalMode = "unknown";
+    try {
+      const modeRow = db.pragma("journal_mode", { simple: true });
+      journalMode = typeof modeRow === "string" ? modeRow.toUpperCase() : "WAL";
+      for (const tbl of tablesToCount) {
+        const row = db.prepare(`SELECT COUNT(*) as c FROM ${tbl}`).get() as { c?: number } | undefined;
+        tables[tbl] = Number(row?.c || 0);
+      }
+    } catch {
+      sqliteConnected = false;
+    }
+
+    return res.json({
+      sqlite: {
+        connected: sqliteConnected,
+        journalMode,
+        path: "data/production_streaming.db",
+        tables,
+      },
+      tmdb: {
+        customKeyConfigured: Boolean(process.env.TMDB_API_KEY && process.env.TMDB_API_KEY.trim().length > 10),
+      },
+      checkedAt: new Date().toISOString(),
+    });
   });
 
   // AI Recommendation Engine Endpoint
@@ -1434,6 +1490,285 @@ User Search: "${query}"`,
     const target = (req.query.slug as string) || (req.query.url as string) || "";
     const result = await extractVideoUrl(target);
     return res.json(result);
+  });
+
+  // ==========================================
+  // Anonymous Section Analytics Tracking & Summary (Zero PII)
+  // ==========================================
+  const ALLOWED_ANALYTICS_SECTIONS = new Set([
+    "home",
+    "movies",
+    "series",
+    "football",
+    "livetv",
+    "radio",
+    "search",
+    "watchlist",
+    "membership",
+    "account",
+  ]);
+
+  app.post("/api/analytics/track", (req: Request, res: Response) => {
+    try {
+      const rawEvents = Array.isArray(req.body?.events) ? req.body.events.slice(0, 25) : [];
+      if (rawEvents.length === 0) {
+        return res.json({ success: true, recorded: 0 });
+      }
+
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const upsertStmt = db.prepare(`
+        INSERT INTO analytics_daily_sections (day_key, section, guest_hits, auth_hits, updated_at)
+        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(day_key, section) DO UPDATE SET
+          guest_hits = guest_hits + excluded.guest_hits,
+          auth_hits = auth_hits + excluded.auth_hits,
+          updated_at = CURRENT_TIMESTAMP
+      `);
+
+      let recorded = 0;
+      const runBatch = db.transaction((items: any[]) => {
+        for (const item of items) {
+          const sec = typeof item?.section === "string" ? item.section.trim().toLowerCase() : "";
+          if (!ALLOWED_ANALYTICS_SECTIONS.has(sec)) continue;
+          const isAuth = Boolean(item?.isAuthenticated);
+          upsertStmt.run(todayKey, sec, isAuth ? 0 : 1, isAuth ? 1 : 0);
+          recorded += 1;
+        }
+      });
+
+      runBatch(rawEvents);
+      return res.json({ success: true, recorded });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Analytics track failed" });
+    }
+  });
+
+  app.get("/api/analytics/summary", (_req: Request, res: Response) => {
+    try {
+      const rows = db
+        .prepare(
+          `SELECT day_key, section, guest_hits, auth_hits
+           FROM analytics_daily_sections
+           WHERE day_key >= date('now', '-30 days')
+           ORDER BY day_key ASC`
+        )
+        .all() as Array<{ day_key: string; section: string; guest_hits: number; auth_hits: number }>;
+
+      const bySection: Record<string, { section: string; guestHits: number; authHits: number; totalHits: number }> = {};
+      const byDay: Record<string, { dayKey: string; guestHits: number; authHits: number; totalHits: number }> = {};
+
+      let totalGuestHits = 0;
+      let totalAuthHits = 0;
+
+      for (const r of rows) {
+        totalGuestHits += r.guest_hits;
+        totalAuthHits += r.auth_hits;
+
+        if (!bySection[r.section]) {
+          bySection[r.section] = { section: r.section, guestHits: 0, authHits: 0, totalHits: 0 };
+        }
+        bySection[r.section].guestHits += r.guest_hits;
+        bySection[r.section].authHits += r.auth_hits;
+        bySection[r.section].totalHits += r.guest_hits + r.auth_hits;
+
+        if (!byDay[r.day_key]) {
+          byDay[r.day_key] = { dayKey: r.day_key, guestHits: 0, authHits: 0, totalHits: 0 };
+        }
+        byDay[r.day_key].guestHits += r.guest_hits;
+        byDay[r.day_key].authHits += r.auth_hits;
+        byDay[r.day_key].totalHits += r.guest_hits + r.auth_hits;
+      }
+
+      return res.json({
+        success: true,
+        windowDays: 30,
+        totalGuestHits,
+        totalAuthHits,
+        totalHits: totalGuestHits + totalAuthHits,
+        sections: Object.values(bySection).sort((a, b) => b.totalHits - a.totalHits),
+        daily: Object.values(byDay).sort((a, b) => a.dayKey.localeCompare(b.dayKey)),
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Analytics summary failed" });
+    }
+  });
+
+  // ==========================================================
+  // HEADER AD STUDIO: AI CREATIVE & COPY ASSIST (SERVER-SIDE)
+  // ==========================================================
+  app.get("/api/ads/capabilities", (_req: Request, res: Response) => {
+    const aiCopyAvailable = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
+    return res.json({
+      success: true,
+      aiCopyAvailable,
+      aiVideoGenAvailable: false,
+      supportedVideoFormats: ["video/mp4", "video/webm"],
+      maxVideoSizeMb: 40,
+      recommendedResolution: "1920x1080",
+      videoGenMessage:
+        "External AI MP4 video rendering is not connected on this server. Use the live animated Full HD template studio or upload your own 1920x1080 MP4/WebM video.",
+    });
+  });
+
+  app.post("/api/ads/ai-assist", apiRateLimiter, async (req: Request, res: Response) => {
+    try {
+      const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+      if (!apiKey) {
+        return res.status(503).json({
+          success: false,
+          code: "AI_KEY_UNAVAILABLE",
+          error:
+            "AI copy assistant is not configured on this server yet. You can still design, preview, and publish animated campaigns manually.",
+        });
+      }
+
+      const rawPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 600) : "";
+      const rawAdvertiser = typeof req.body?.advertiser === "string" ? req.body.advertiser.trim().slice(0, 80) : "PLAYBOX";
+      const rawGoal = typeof req.body?.goal === "string" ? req.body.goal.trim().slice(0, 120) : "Promote entertainment offer";
+
+      if (!rawPrompt) {
+        return res.status(400).json({
+          success: false,
+          error: "Please describe the advertisement campaign you want to create.",
+        });
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
+
+      const adSchema = {
+        type: "object",
+        properties: {
+          campaignName: { type: "string" },
+          title: { type: "string" },
+          promoMessage: { type: "string" },
+          description: { type: "string" },
+          templateId: {
+            type: "string",
+            enum: [
+              "playbox_premium",
+              "neon_cinema",
+              "sponsored_business",
+              "live_event",
+              "product_spotlight",
+              "announcement_pulse",
+            ],
+          },
+          accentTheme: {
+            type: "string",
+            enum: ["cyan_blue", "emerald_cyan", "purple_blue", "gold_emerald"],
+          },
+          transitionStyle: {
+            type: "string",
+            enum: ["fade", "zoom", "slide"],
+          },
+          buttons: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                label: { type: "string" },
+                actionType: {
+                  type: "string",
+                  enum: ["premium", "movie", "series", "url", "route", "info"],
+                },
+                style: {
+                  type: "string",
+                  enum: ["gold", "cyan", "emerald", "ghost"],
+                },
+                destination: { type: "string" },
+              },
+              required: ["label", "actionType", "style"],
+            },
+          },
+        },
+        required: [
+          "campaignName",
+          "title",
+          "promoMessage",
+          "description",
+          "templateId",
+          "accentTheme",
+          "transitionStyle",
+          "buttons",
+        ],
+      };
+
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        store: false,
+        system_instruction:
+          "You are a concise creative director for PLAYBOX, a black-and-neon entertainment discovery platform (movie trailers, series, Live TV, FM radio, live football). Craft punchy, high-converting header video banner copy that stays crisp in a compact horizontal strip. Limits: campaignName <= 60 chars, title <= 42 chars, promoMessage <= 68 chars, description <= 160 chars, 1 or 2 buttons with label <= 18 chars. Never claim full movie streaming when promoting PLAYBOX; focus on trailers, live sports, TV, radio, and ad-free discovery.",
+        input: `Advertiser: ${rawAdvertiser}\nGoal: ${rawGoal}\nCampaign brief: ${rawPrompt}`,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: adSchema,
+        },
+      });
+
+      const rawText = interaction.output_text;
+      if (!rawText) {
+        return res.status(502).json({
+          success: false,
+          error: "The creative assistant returned an empty response. Please try again.",
+        });
+      }
+
+      const parsed = JSON.parse(rawText);
+      const safeTemplates = new Set([
+        "playbox_premium",
+        "neon_cinema",
+        "sponsored_business",
+        "live_event",
+        "product_spotlight",
+        "announcement_pulse",
+      ]);
+      const safeThemes = new Set(["cyan_blue", "emerald_cyan", "purple_blue", "gold_emerald"]);
+      const safeTransitions = new Set(["fade", "zoom", "slide"]);
+      const safeActions = new Set(["premium", "movie", "series", "url", "route", "info"]);
+      const safeBtnStyles = new Set(["gold", "cyan", "emerald", "ghost"]);
+
+      const sanitizedButtons = Array.isArray(parsed.buttons)
+        ? parsed.buttons.slice(0, 3).map((b: any, idx: number) => ({
+            id: `btn_ai_${idx + 1}`,
+            label: String(b?.label || "Learn More").trim().slice(0, 24),
+            actionType: safeActions.has(b?.actionType) ? b.actionType : "info",
+            style: safeBtnStyles.has(b?.style) ? b.style : idx === 0 ? "gold" : "cyan",
+            destination: typeof b?.destination === "string" ? b.destination.trim().slice(0, 300) : "",
+          }))
+        : [
+            {
+              id: "btn_ai_1",
+              label: "Subscribe Now",
+              actionType: "premium",
+              style: "gold",
+              destination: "membership",
+            },
+          ];
+
+      return res.json({
+        success: true,
+        aiVideoGenAvailable: false,
+        suggestion: {
+          campaignName: String(parsed.campaignName || "PLAYBOX Campaign").trim().slice(0, 80),
+          title: String(parsed.title || "Upgrade to PLAYBOX PLUS").trim().slice(0, 80),
+          promoMessage: String(parsed.promoMessage || "Ad-free trailers, Live TV & Football").trim().slice(0, 120),
+          description: String(parsed.description || "").trim().slice(0, 260),
+          templateId: safeTemplates.has(parsed.templateId) ? parsed.templateId : "playbox_premium",
+          accentTheme: safeThemes.has(parsed.accentTheme) ? parsed.accentTheme : "cyan_blue",
+          transitionStyle: safeTransitions.has(parsed.transitionStyle) ? parsed.transitionStyle : "fade",
+          buttons: sanitizedButtons,
+        },
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        success: false,
+        error: err?.message || "Failed to generate ad creative suggestions.",
+      });
+    }
   });
 
   // Vite development middleware or static production serving

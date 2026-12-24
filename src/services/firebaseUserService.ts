@@ -9,6 +9,9 @@ import {
   signOut,
   linkWithPopup,
   linkWithCredential,
+  reauthenticateWithPopup,
+  reauthenticateWithCredential,
+  deleteUser,
   EmailAuthProvider,
 } from 'firebase/auth';
 import {
@@ -65,8 +68,34 @@ export interface AgasoUserProfile {
   dismissedRecommendationIds: string[];
   onboardingCompleted: boolean;
   accountStatus: 'ACTIVE' | 'SUSPENDED';
+  registrationDate?: string;
+  lastSeen?: string;
+  membershipType?: 'FREE' | 'PLUS';
+  membershipStatus?: 'ACTIVE' | 'COMING_SOON' | 'EXPIRED' | 'CANCELLED';
+  authProvider?: 'google' | 'password';
+  totalActiveSeconds?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export function detectAuthProvider(fbUser: User): 'google' | 'password' {
+  const providers = fbUser.providerData || [];
+  return providers.some((p) => p.providerId === 'google.com') ? 'google' : 'password';
+}
+
+export function normalizeUserProfile(raw: Record<string, any>): AgasoUserProfile {
+  const createdAt = raw.createdAt || raw.registrationDate || new Date().toISOString();
+  return {
+    ...(raw as AgasoUserProfile),
+    registrationDate: raw.registrationDate || createdAt,
+    lastSeen: raw.lastSeen || raw.updatedAt || createdAt,
+    membershipType: raw.membershipType === 'PLUS' ? 'PLUS' : 'FREE',
+    membershipStatus: raw.membershipStatus || 'ACTIVE',
+    authProvider: raw.authProvider === 'google' ? 'google' : raw.authProvider === 'password' ? 'password' : undefined,
+    totalActiveSeconds: typeof raw.totalActiveSeconds === 'number' ? raw.totalActiveSeconds : 0,
+    createdAt,
+    updatedAt: raw.updatedAt || createdAt,
+  };
 }
 
 export interface SavedPreferenceItem {
@@ -242,7 +271,7 @@ export async function fetchUserProfile(uid: string): Promise<AgasoUserProfile | 
   try {
     const snap = await getDoc(doc(db, 'Users', uid));
     if (!snap.exists()) return null;
-    return snap.data() as AgasoUserProfile;
+    return normalizeUserProfile(snap.data() as Record<string, any>);
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
     return null;
@@ -263,16 +292,17 @@ export async function ensureUserProfileDocument(
   if (!overrides?.skipExistenceCheck) {
     const existing = await getDoc(refDoc).catch(() => null);
     if (existing && existing.exists()) {
-      return existing.data() as AgasoUserProfile;
+      return normalizeUserProfile(existing.data() as Record<string, any>);
     }
   }
   const now = new Date().toISOString();
+  const authProvider = detectAuthProvider(fbUser);
 
   const displayName = (
     overrides?.displayName ||
     fbUser.displayName ||
     fbUser.email?.split('@')[0] ||
-    'AgasoBanuye Member'
+    'PLAYBOX Member'
   )
     .trim()
     .slice(0, 100);
@@ -303,6 +333,12 @@ export async function ensureUserProfileDocument(
     dismissedRecommendationIds: [],
     onboardingCompleted: false,
     accountStatus: 'ACTIVE',
+    registrationDate: now,
+    lastSeen: now,
+    membershipType: 'FREE',
+    membershipStatus: 'ACTIVE',
+    authProvider,
+    totalActiveSeconds: 0,
     createdAt: now,
     updatedAt: now,
   };
@@ -421,7 +457,17 @@ export async function signInWithGoogleAccount(): Promise<{
     const cred = await signInWithPopup(auth, googleProvider);
     const existing = await fetchUserProfile(cred.user.uid);
     if (existing) {
-      return { user: cred.user, profile: existing, isNewProfile: !existing.onboardingCompleted };
+      const now = new Date().toISOString();
+      updateDoc(doc(db, 'Users', cred.user.uid), {
+        lastSeen: now,
+        updatedAt: now,
+        authProvider: detectAuthProvider(cred.user),
+      }).catch(() => {});
+      return {
+        user: cred.user,
+        profile: { ...existing, lastSeen: now },
+        isNewProfile: !existing.onboardingCompleted,
+      };
     }
     const created = await ensureUserProfileDocument(cred.user, { skipExistenceCheck: true });
     return { user: cred.user, profile: created, isNewProfile: true };
@@ -476,7 +522,17 @@ export async function registerWithEmailAccount(input: {
 export async function signInWithEmailAccount(email: string, password: string): Promise<User> {
   try {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    await ensureUserProfileDocument(cred.user);
+    const existing = await fetchUserProfile(cred.user.uid);
+    if (existing) {
+      const now = new Date().toISOString();
+      updateDoc(doc(db, 'Users', cred.user.uid), {
+        lastSeen: now,
+        updatedAt: now,
+        authProvider: detectAuthProvider(cred.user),
+      }).catch(() => {});
+    } else {
+      await ensureUserProfileDocument(cred.user, { skipExistenceCheck: true });
+    }
     return cred.user;
   } catch (err) {
     throw new Error(formatAuthError(err));
@@ -521,6 +577,84 @@ export async function linkEmailPasswordToCurrentUser(email: string, password: st
 
 export async function signOutCurrentUser(): Promise<void> {
   await signOut(auth);
+}
+
+async function deleteSubcollectionAll(uid: string, subcol: 'Watchlist' | 'Favorites' | 'ViewingHistory' | 'Notifications') {
+  const BATCH_SIZE = 400;
+  while (true) {
+    const snap = await getDocs(query(collection(db, 'Users', uid, subcol), limit(BATCH_SIZE)));
+    if (snap.empty) break;
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    if (snap.docs.length < BATCH_SIZE) break;
+  }
+}
+
+export async function deleteCurrentUserAccountAndData(
+  photoStoragePath?: string,
+  currentPassword?: string
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) throw new Error('No signed-in user.');
+
+  const uid = fbUser.uid;
+  const provider = detectAuthProvider(fbUser);
+
+  // Re-authenticate proactively if session is older than 4 minutes or password provided
+  const lastSignInMs = fbUser.metadata?.lastSignInTime ? Date.parse(fbUser.metadata.lastSignInTime) : 0;
+  const needsFreshAuth = !lastSignInMs || Date.now() - lastSignInMs > 4 * 60 * 1000;
+
+  try {
+    if (currentPassword && fbUser.email) {
+      const cred = EmailAuthProvider.credential(fbUser.email, currentPassword);
+      await reauthenticateWithCredential(fbUser, cred);
+    } else if (needsFreshAuth) {
+      if (provider === 'google') {
+        await reauthenticateWithPopup(fbUser, googleProvider);
+      } else {
+        throw new Error('Please enter your current password to confirm account deletion.');
+      }
+    }
+  } catch (err: any) {
+    if (err?.code) throw new Error(formatAuthError(err));
+    throw err;
+  }
+
+  // Delete all user subcollections and owned sessions BEFORE deleting Firebase Auth user
+  await Promise.all([
+    deleteSubcollectionAll(uid, 'Watchlist').catch(() => {}),
+    deleteSubcollectionAll(uid, 'Favorites').catch(() => {}),
+    deleteSubcollectionAll(uid, 'ViewingHistory').catch(() => {}),
+    deleteSubcollectionAll(uid, 'Notifications').catch(() => {}),
+  ]);
+
+  try {
+    while (true) {
+      const sessSnap = await getDocs(
+        query(collection(db, 'UserSessions'), where('uid', '==', uid), limit(300))
+      );
+      if (sessSnap.empty) break;
+      const batch = writeBatch(db);
+      sessSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      if (sessSnap.docs.length < 300) break;
+    }
+  } catch {
+    // Non-blocking cleanup
+  }
+
+  if (photoStoragePath && photoStoragePath.startsWith(`profile_pictures/${uid}/`)) {
+    await deleteObject(ref(storage, photoStoragePath)).catch(() => {});
+  }
+
+  await deleteDoc(doc(db, 'Users', uid)).catch(() => {});
+
+  try {
+    await deleteUser(fbUser);
+  } catch (err) {
+    throw new Error(formatAuthError(err));
+  }
 }
 
 // ==========================================

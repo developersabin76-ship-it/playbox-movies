@@ -57,15 +57,6 @@ export const Footer: React.FC<FooterProps> = ({
               <span>Intro</span>
             </button>
           )}
-          {onOpenDeveloper && (
-            <button
-              onClick={onOpenDeveloper}
-              className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Code2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Developer</span>
-            </button>
-          )}
           <button
             onClick={onOpenAdmin}
             className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"

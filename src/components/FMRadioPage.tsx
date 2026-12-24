@@ -23,6 +23,9 @@ import {
   searchRadioStationsByName,
 } from '../services/radioBrowserService';
 import { useRadio } from '../context/RadioContext';
+import { useAuth } from '../context/AuthContext';
+import { useMediaRecorder } from '../hooks/useMediaRecorder';
+import { MediaActionsMenu } from './MediaActionsMenu';
 
 interface FMRadioPageProps {
   onBackToHome?: () => void;
@@ -44,7 +47,10 @@ export const FMRadioPage: React.FC<FMRadioPageProps> = () => {
     setVolume,
     toggleMute,
     clearError,
+    getAudioElement,
   } = useRadio();
+  const { firebaseUser } = useAuth();
+  const recorder = useMediaRecorder();
 
   const [category, setCategory] = useState<RadioCategoryFilter>('ALL_RW');
   const [stations, setStations] = useState<RadioBrowserStation[]>(RWANDA_VERIFIED_STATIONS);
@@ -195,10 +201,33 @@ export const FMRadioPage: React.FC<FMRadioPageProps> = () => {
               {isBuffering ? 'CONNECTING STREAM...' : isPlaying ? 'ON AIR · LIVE FM' : 'LIVE FM BROADCAST'}
             </span>
 
-            <span className="px-3 py-1.5 rounded-full bg-slate-950/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-200 flex items-center gap-1.5 tabular-nums">
-              <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              {filteredStations.length} {category === 'GLOBAL' ? 'Live' : 'Rwandan'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="px-3 py-1.5 rounded-full bg-slate-950/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-200 flex items-center gap-1.5 tabular-nums">
+                <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                {filteredStations.length} {category === 'GLOBAL' ? 'Live' : 'Rwandan'}
+              </span>
+              <MediaActionsMenu
+                canRecord
+                recordLabel="Record FM Radio"
+                downloadUnavailableReason="Live radio broadcasts cannot be downloaded as a file. Use Record FM Radio when supported."
+                recorderState={recorder.state}
+                elapsedSeconds={recorder.elapsedSeconds}
+                recorderError={recorder.errorMessage}
+                onStartRecord={() =>
+                  recorder.startRecording({
+                    element: getAudioElement(),
+                    title: displayedStation?.name || 'FM Radio Recording',
+                    sourceName: displayedStation?.region || displayedStation?.country || 'FM Radio',
+                    mediaType: 'radio-audio',
+                    uid: firebaseUser?.uid,
+                  })
+                }
+                onPauseRecord={recorder.pauseRecording}
+                onResumeRecord={recorder.resumeRecording}
+                onStopRecord={recorder.stopRecording}
+                onResetNotice={recorder.resetNotice}
+              />
+            </div>
           </div>
 
           {/* Center White Rounded Logo Card + Title + Badges */}

@@ -292,10 +292,10 @@ export const TvChannelsSection: React.FC<TvChannelsSectionProps> = ({
                 onClick={onRefreshCatalogue}
                 disabled={isSyncingIPTV}
                 className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 hover:bg-amber-500/40 border border-amber-500/40 uppercase tracking-widest flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-                title="Refresh IPTV-org M3U playlist catalogue"
+                title="Refresh live TV channels"
               >
                 <RefreshCw className={`w-3 h-3 text-amber-400 ${isSyncingIPTV ? 'animate-spin' : ''}`} />
-                <span>{isSyncingIPTV ? 'Syncing M3U...' : 'Sync IPTV-org Catalogue'}</span>
+                <span>{isSyncingIPTV ? 'Updating...' : 'Refresh Channels'}</span>
               </button>
             )}
           </div>
@@ -1054,10 +1054,10 @@ export const TvChannelsSection: React.FC<TvChannelsSectionProps> = ({
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Signal className="w-4 h-4 text-cyan-400" /> Channel Catalogue & Source Index
               </h3>
-              <p className="text-xs text-slate-400">Technical index of discovered IPTV streams.</p>
+              <p className="text-xs text-slate-400">Browse all available live television channels.</p>
             </div>
             <span className="text-xs text-cyan-400 font-mono bg-cyan-950/80 border border-cyan-800/60 px-2.5 py-1 rounded-lg">
-              IPTV-org Index Verified
+              Live Directory
             </span>
           </div>
 

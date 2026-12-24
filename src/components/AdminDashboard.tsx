@@ -34,10 +34,17 @@ import {
   Smartphone,
   MapPin,
   Briefcase,
-  Database
+  Database,
+  BarChart3,
+  Crown,
+  Megaphone
 } from 'lucide-react';
 import { AdminSecuritySection } from './AdminSecuritySection';
 import { FirebaseAdminPanel } from './FirebaseAdminPanel';
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
+import { AdminMembershipPanel } from './AdminMembershipPanel';
+import { AdminVideoAdsPanel } from './AdminVideoAdsPanel';
+import { AdminHeaderAdsPanel } from './AdminHeaderAdsPanel';
 import { PlayBoxLogo } from './PlayBoxLogo';
 import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from '../services/tmdbService';
 import {
@@ -100,7 +107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRefreshData,
   onExitAdmin
 }) => {
-  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
+  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'user_analytics' | 'membership_control' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
 
   // Filter state for movies list
   const [movieFilterQuery, setMovieFilterQuery] = useState('');
@@ -326,6 +333,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-800 pb-2">
         {[
           { id: 'firebase_cms', label: 'Firebase CMS', icon: Database, highlight: true },
+          { id: 'user_analytics', label: 'User Analytics', icon: BarChart3, highlight: true },
+          { id: 'membership_control', label: 'Membership Control', icon: Crown, highlight: true },
+          { id: 'header_ads', label: 'Ad Studio', icon: Sparkles, highlight: true },
+          { id: 'video_ads', label: 'Video Ads', icon: Megaphone, highlight: true },
           { id: 'developer', label: 'Developer Portal & Social Hub', icon: Code2, highlight: true },
           { id: 'tmdb', label: 'TMDB Movies & Stream Links', icon: Sparkles, highlight: true },
           { id: 'security', label: 'Security & Database Architecture', icon: ShieldCheck, highlight: true },
@@ -667,6 +678,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           TAB: FIREBASE CMS (FIRESTORE + STORAGE + ADMINS)
           ========================================== */}
       {activeTab === 'firebase_cms' && <FirebaseAdminPanel />}
+
+      {/* ==========================================
+          TAB: USER ANALYTICS & SESSIONS
+          ========================================== */}
+      {activeTab === 'user_analytics' && <AdminAnalyticsPanel />}
+
+      {/* ==========================================
+          TAB: MEMBERSHIP & LAUNCH MODE CONTROL
+          ========================================== */}
+      {activeTab === 'membership_control' && <AdminMembershipPanel />}
+      {activeTab === 'header_ads' && <AdminHeaderAdsPanel movies={movies} series={series} />}
+      {activeTab === 'video_ads' && <AdminVideoAdsPanel />}
 
       {/* ==========================================
           TAB: SECURITY & DATABASE ARCHITECTURE (PRODUCTION HARDENED)

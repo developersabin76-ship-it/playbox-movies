@@ -327,3 +327,100 @@ h1, h2, h3, .display-heading {
     animation: none !important;
   }
 }
+
+/* =================================================================
+   PLAYBOX CINEMATIC HEADER AD MOTION GRAPHICS (GPU-accelerated)
+   ================================================================= */
+@keyframes pb-ad-sweep {
+  0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  20% { opacity: 0.55; }
+  80% { opacity: 0.4; }
+  100% { transform: translateX(220%) skewX(-18deg); opacity: 0; }
+}
+
+@keyframes pb-ad-aurora {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes pb-ad-kenburns {
+  0% { transform: scale(1) translate3d(0, 0, 0); }
+  50% { transform: scale(1.09) translate3d(-1.5%, -1%, 0); }
+  100% { transform: scale(1) translate3d(0, 0, 0); }
+}
+
+@keyframes pb-ad-particle {
+  0% { transform: translate3d(0, 12px, 0) scale(0.7); opacity: 0; }
+  30% { opacity: 0.85; }
+  80% { opacity: 0.55; }
+  100% { transform: translate3d(14px, -22px, 0) scale(1.1); opacity: 0; }
+}
+
+@keyframes pb-ad-enter-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pb-ad-enter-zoom {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes pb-ad-enter-slide {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes pb-ad-glow-text {
+  0%, 100% { text-shadow: 0 0 8px rgba(56, 189, 248, 0.35); }
+  50% { text-shadow: 0 0 18px rgba(34, 211, 238, 0.72), 0 0 6px rgba(16, 185, 129, 0.35); }
+}
+
+.pb-ad-aurora-bg {
+  background-size: 220% 220%;
+  animation: pb-ad-aurora 11s ease-in-out infinite;
+}
+
+.pb-ad-streak {
+  animation: pb-ad-sweep 6.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.pb-ad-kenburns {
+  animation: pb-ad-kenburns 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pb-ad-particle {
+  animation: pb-ad-particle 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.pb-ad-enter-fade {
+  animation: pb-ad-enter-fade 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-ad-enter-zoom {
+  animation: pb-ad-enter-zoom 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-ad-enter-slide {
+  animation: pb-ad-enter-slide 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pb-ad-glow-text {
+  animation: pb-ad-glow-text 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-ad-aurora-bg,
+  .pb-ad-streak,
+  .pb-ad-kenburns,
+  .pb-ad-particle,
+  .pb-ad-enter-fade,
+  .pb-ad-enter-zoom,
+  .pb-ad-enter-slide,
+  .pb-ad-glow-text {
+    animation: none !important;
+  }
+}
+

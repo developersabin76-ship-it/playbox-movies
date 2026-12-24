@@ -125,7 +125,7 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
     if (navigator.share) {
       navigator.share({
         title,
-        text: `Check out ${title} on Lionel Stream`,
+        text: `Check out ${title} on PLAYBOX`,
         url: window.location.href
       }).catch(() => {});
     } else {
@@ -187,37 +187,38 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
       return;
     }
 
-    // Build an instant playable MovieItem so ANY TMDB film opens inside our website player
-    const fallbackVideo = trailerStream?.src || 'https://media.w3.org/2010/05/sintel/trailer.mp4';
+    // Never substitute another movie's sample video when no trailer/stream is available
+    const verifiedStreamUrl = trailerStream?.type === 'unavailable' ? '' : (trailerStream?.src || '');
     const nowIso = new Date().toISOString();
     const syntheticMovie: MovieItem = {
       id: `tmdb_${item.id}`,
       slug: `tmdb-${item.id}`,
       title,
       originalTitle: (details as any)?.original_title || (details as any)?.original_name || title,
-      description: details?.overview || item.overview || `${title} — Streaming directly on Lionel Stream Cinema.`,
+      description: details?.overview || item.overview || '',
       posterUrl: posterSrc,
       backdropUrl: backdropSrc,
-      videoUrl: fallbackVideo,
-      trailerUrl: trailerStream?.src,
-      genres: details?.genres?.map((g) => g.name) || ['Cinema', 'HD'],
-      year: Number(year) || 2026,
-      duration: runtimeText || '1h 55m',
+      videoUrl: verifiedStreamUrl,
+      trailerUrl: verifiedStreamUrl || undefined,
+      genres: details?.genres?.map((g) => g.name) || ['Cinema'],
+      year: Number(year) || new Date().getFullYear(),
+      duration: runtimeText || '—',
       country: 'International',
       cast: castList.map((c) => c.name),
       ageRating: 'PG-13',
-      quality: '1080p HD',
-      rating: Number(rating) || 8.5,
+      quality: 'HD',
+      rating: Number(rating) || 0,
       language: ((details as any)?.original_language || 'EN').toUpperCase(),
       access: 'FREE',
       downloadEnabled: false,
       isFeatured: false,
       isPopular: true,
       status: 'PUBLISHED',
-      director: 'Lionel Cinema Stream',
+      director: 'PLAYBOX',
       createdAt: nowIso,
-      updatedAt: nowIso
-    };
+      updatedAt: nowIso,
+      ...(item.id ? { tmdbId: item.id } : {}),
+    } as MovieItem;
 
     if (onPlayMovie) {
       onClose();
@@ -522,11 +523,11 @@ export const TmdbDetailsModal: React.FC<TmdbDetailsModalProps> = ({
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                       <Play className="w-3.5 h-3.5 text-cyan-400" />
-                      Official Trailer ({trailerVideo?.name || (isLoading ? 'Searching YouTube...' : 'In-Site HD Stream')})
+                      Official Trailer ({trailerVideo?.name || (isLoading ? 'Loading trailer...' : 'Preview')})
                     </h3>
                     <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/60 px-2 py-0.5 rounded flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                      STREAMED IN LIONEL STREAM
+                      PLAYBOX Player
                     </span>
                   </div>
                   <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-cyan-900/40 shadow-2xl">

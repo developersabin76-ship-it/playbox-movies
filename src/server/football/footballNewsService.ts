@@ -36,7 +36,7 @@ export const footballNewsService = {
         configured: false,
         articles: [],
         message:
-          'No verified football news API is configured yet. Add FOOTBALL_NEWS_API_KEY in Settings → Secrets to display real written football articles.',
+          'Football news articles are temporarily unavailable. Match highlights are available under Football Videos.',
       };
     }
 

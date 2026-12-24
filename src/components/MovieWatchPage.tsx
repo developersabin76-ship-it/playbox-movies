@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -17,6 +17,8 @@ import { MovieItem, UserProfile } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { updateWatchHistoryProgress, addDownloadItem } from '../services/contentStorage';
 import { InSiteYouTubeTrailer } from './InSiteYouTubeTrailer';
+import { MediaActionsMenu } from './MediaActionsMenu';
+import { extractNumericTmdbId, isPoisonedFallbackVideoUrl } from '../utils/trailerUtils';
 
 interface MovieWatchPageProps {
   movie: MovieItem;
@@ -44,6 +46,16 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
 
   const rawTrailerUrl = movie.trailerUrl || (movie as any).trailer || '';
+  const hasDirectPlayableVideo = Boolean(
+    movie.videoUrl &&
+      movie.videoUrl.trim().length > 0 &&
+      !isPoisonedFallbackVideoUrl(movie.videoUrl)
+  );
+  const showTrailerPlayer = isPlayingTrailer || !hasDirectPlayableVideo;
+
+  useEffect(() => {
+    setIsPlayingTrailer(false);
+  }, [movie.id]);
 
   // Subscription entitlement check
   const isSubscribed = Boolean(
@@ -99,7 +111,8 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
 
   const relatedMovies = allMovies
     .filter((m) => m.id !== movie.id)
-    .slice(0, 6);
+    .slice(0, 12);
+  const topShelfMovies = relatedMovies.slice(0, 10);
 
   return (
     <div className="min-h-screen bg-[#070b14] text-white pb-20 pt-4 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto select-none">
@@ -116,20 +129,22 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
-          {/* Trailer Preview Toggle */}
-          <button
-            type="button"
-            onClick={() => setIsPlayingTrailer(!isPlayingTrailer)}
-            aria-label={isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}
-            className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              isPlayingTrailer
-                ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/30'
-                : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white hover:border-cyan-500/40'
-            }`}
-          >
-            <Film className="w-4 h-4 text-cyan-400" />
-            <span className="hidden sm:inline">{isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}</span>
-          </button>
+          {/* Trailer Preview Toggle (only when a direct full video stream exists) */}
+          {hasDirectPlayableVideo && (
+            <button
+              type="button"
+              onClick={() => setIsPlayingTrailer(!isPlayingTrailer)}
+              aria-label={isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                isPlayingTrailer
+                  ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/30'
+                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white hover:border-cyan-500/40'
+              }`}
+            >
+              <Film className="w-4 h-4 text-cyan-400" />
+              <span className="hidden sm:inline">{isPlayingTrailer ? 'Back to Full Movie' : 'Watch Trailer'}</span>
+            </button>
+          )}
 
           {/* Watchlist Toggle */}
           <button
@@ -156,22 +171,73 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
             <Share2 className="w-4 h-4 text-blue-400" />
             <span className="hidden sm:inline">{isCopiedShare ? 'Copied!' : 'Share'}</span>
           </button>
+
+          {/* Discreet Options / Permitted Download Menu (outside video viewing area) */}
+          <MediaActionsMenu
+            downloadUrl={
+              showTrailerPlayer
+                ? rawTrailerUrl
+                : movie.downloadEnabled
+                ? movie.downloadUrl || movie.videoUrl
+                : undefined
+            }
+            downloadFilename={`${movie.slug || movie.id}${showTrailerPlayer ? '-trailer' : ''}.mp4`}
+            downloadUnavailableReason="This video is streamed via an embedded player or protected source and cannot be downloaded directly."
+          />
         </div>
       </div>
 
+      {/* Browse Other Movies Shelf (above player so scrolling upward reveals more movies) */}
+      {topShelfMovies.length > 0 && (
+        <section className="mb-5 space-y-2.5" aria-label="Browse Other Movies">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+              <Film className="w-4 h-4" /> More Movies
+            </h2>
+            <span className="text-[11px] text-slate-400">Scroll sideways to switch films</span>
+          </div>
+          <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1.5">
+            {topShelfMovies.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onSelectMovie(m)}
+                className="group shrink-0 w-28 sm:w-32 rounded-xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-cyan-400/60 transition-all text-left cursor-pointer"
+              >
+                <div className="relative aspect-[2/3] w-full overflow-hidden bg-black">
+                  <img
+                    src={m.posterUrl}
+                    alt={m.title}
+                    loading="lazy"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                  <span className="absolute bottom-1.5 left-1.5 right-1.5 text-[11px] font-bold text-white truncate">
+                    {m.title}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Main Video Player or Premium Barrier / In-App Trailer Stream */}
       <div className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden bg-black aspect-video border border-blue-950/70 shadow-2xl mb-6">
-        {isPlayingTrailer ? (
+        {showTrailerPlayer ? (
           <div className="relative w-full h-full bg-black flex flex-col">
-            <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
-              <button
-                onClick={() => setIsPlayingTrailer(false)}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Return to Full Movie</span>
-              </button>
-            </div>
+            {hasDirectPlayableVideo && (
+              <div className="absolute top-4 left-4 z-30 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPlayingTrailer(false)}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 hover:border-cyan-400 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Return to Full Movie</span>
+                </button>
+              </div>
+            )}
             <div className="absolute top-3 right-3 z-30 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider hidden sm:flex items-center gap-1 shadow">
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
               PLAYBOX TRAILER
@@ -179,7 +245,7 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
             <InSiteYouTubeTrailer
               title={movie.title}
               year={movie.year}
-              tmdbId={(movie as any).tmdb_id || (movie.id?.startsWith('tmdb_') ? movie.id.replace('tmdb_', '') : undefined)}
+              tmdbId={extractNumericTmdbId((movie as any).tmdbId || (movie as any).tmdb_id || movie.id)}
               mediaType="movie"
               initialTrailerUrl={rawTrailerUrl}
               posterUrl={movie.backdropUrl || movie.posterUrl}
@@ -231,6 +297,7 @@ export const MovieWatchPage: React.FC<MovieWatchPageProps> = ({
             subtitle={movie.director ? `Directed / Translated by ${movie.director}` : undefined}
             poster={movie.backdropUrl || movie.posterUrl}
             autoPlay={true}
+            adCategory="movie"
             onTimeUpdate={handleTimeUpdate}
           />
         )}

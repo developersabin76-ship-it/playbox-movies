@@ -286,6 +286,15 @@ export function initializeDatabase() {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS analytics_daily_sections (
+      day_key TEXT NOT NULL,
+      section TEXT NOT NULL,
+      guest_hits INTEGER NOT NULL DEFAULT 0,
+      auth_hits INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (day_key, section)
+    );
+
     -- OPTIMIZED PERFORMANCE INDEXES
     CREATE INDEX IF NOT EXISTS idx_movies_tmdb_id ON movies(tmdb_id);
     CREATE INDEX IF NOT EXISTS idx_movies_slug ON movies(slug);
@@ -311,6 +320,7 @@ export function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS idx_watchlist_user ON watchlist(user_id);
     CREATE INDEX IF NOT EXISTS idx_comments_content ON comments(movie_id, tv_show_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_time ON admin_audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_analytics_daily_day ON analytics_daily_sections(day_key);
   `);
 
   // Seed default genres

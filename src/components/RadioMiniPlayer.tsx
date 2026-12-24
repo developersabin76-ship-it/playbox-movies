@@ -31,7 +31,7 @@ export const RadioMiniPlayer: React.FC<RadioMiniPlayerProps> = ({
     <div
       role="region"
       aria-label="Radio mini player"
-      className="fixed left-2 right-2 md:left-auto md:right-5 md:w-96 z-40 rounded-2xl bg-[#071022]/96 backdrop-blur-xl border border-emerald-400/40 shadow-[0_8px_32px_rgba(0,0,0,0.65)] px-3 py-2 flex items-center gap-2.5 bottom-[calc(68px+env(safe-area-inset-bottom,0px))] md:bottom-5"
+      className="fixed left-2 right-2 md:left-auto md:right-5 md:w-96 z-40 rounded-2xl bg-[#071022]/96 backdrop-blur-xl border border-emerald-400/40 shadow-[0_8px_32px_rgba(0,0,0,0.65)] px-3 py-2 flex items-center gap-2.5 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] md:bottom-5"
     >
       {/* Logo + Station info (tap to open full Radio page) */}
       <button

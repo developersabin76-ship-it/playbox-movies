@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Header } from './components/Header';
 import { SideDock } from './components/SideDock';
-import { MobileFooterNav } from './components/MobileFooterNav';
+import { MembershipPage } from './components/MembershipPage';
 import { SettingsHubModal } from './components/SettingsHubModal';
 import { HomeStreamingView } from './components/HomeStreamingView';
 import { MovieSearchSplitView } from './components/MovieSearchSplitView';
+import { MoviesDiscoveryPage } from './components/MoviesDiscoveryPage';
 import { SeriesWatchPage } from './components/SeriesWatchPage';
 import { MovieWatchPage } from './components/MovieWatchPage';
 import { LiveTVPage } from './components/LiveTVPage';
@@ -27,6 +28,9 @@ import { FirebaseAccountPage } from './components/FirebaseAccountPage';
 import { useAuth } from './context/AuthContext';
 import { useRadio } from './context/RadioContext';
 import { RadioMiniPlayer } from './components/RadioMiniPlayer';
+import { useActivityTracker } from './hooks/useActivityTracker';
+import { DEFAULT_MEMBERSHIP_CONFIG, subscribeMembershipConfig } from './services/membershipService';
+import { subscribePublishedFirestoreMovies } from './services/firestoreMovieService';
 
 // Types & Data services
 import {
@@ -40,7 +44,8 @@ import {
   NotificationItem,
   CategoryItem,
   PlatformSettings,
-  DeveloperProfile
+  DeveloperProfile,
+  MembershipConfig
 } from './types';
 import {
   getStoredMovies,
@@ -72,10 +77,11 @@ export default function App() {
 
   // Central tab navigation state
   const [activeTab, setActiveTab] = useState<
-    'home' | 'movies' | 'series' | 'channels' | 'matches' | 'news' | 'radio' | 'trending' | 'search' | 'categories' | 'watchlist' | 'account' | 'admin'
+    'home' | 'movies' | 'series' | 'channels' | 'matches' | 'news' | 'radio' | 'trending' | 'search' | 'categories' | 'watchlist' | 'membership' | 'account' | 'admin'
   >('home');
   const [footballInitialSection, setFootballInitialSection] = useState<FootballSectionId>('home');
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [membershipConfig, setMembershipConfig] = useState<MembershipConfig>(DEFAULT_MEMBERSHIP_CONFIG);
 
   // Search initial query/category state - default to Movies
   const [searchInitialQuery, setSearchInitialQuery] = useState<string>('');
@@ -84,6 +90,7 @@ export default function App() {
 
   // Loaded Application Data
   const [movies, setMovies] = useState<MovieItem[]>([]);
+  const [firestoreMovies, setFirestoreMovies] = useState<MovieItem[]>([]);
   const [series, setSeries] = useState<SeriesItem[]>([]);
   const [channels, setChannels] = useState<TVChannelItem[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -162,7 +169,51 @@ export default function App() {
 
   useEffect(() => {
     refreshAppData();
+    const unsubMembership = subscribeMembershipConfig((cfg) => {
+      setMembershipConfig(cfg);
+    });
+    const unsubFirestoreMovies = subscribePublishedFirestoreMovies((docs) => {
+      const mapped: MovieItem[] = docs.map((d) => ({
+        id: d.id,
+        slug: d.slug || d.id,
+        title: d.title,
+        description: d.description || '',
+        posterUrl: d.posterUrl || d.logoUrl || '',
+        backdropUrl: d.backdropUrl || d.posterUrl || '',
+        trailerUrl: d.trailerUrl || '',
+        videoUrl: d.videoUrl || '',
+        lowVideoUrl: d.lowVideoUrl,
+        midVideoUrl: d.midVideoUrl,
+        hdVideoUrl: d.hdVideoUrl,
+        downloadEnabled: Boolean(d.downloadEnabled),
+        year: d.year || new Date().getFullYear(),
+        duration: d.duration || '—',
+        genres: Array.isArray(d.genres) && d.genres.length > 0 ? d.genres : [d.type_category || 'Movie'],
+        language: d.language || 'English',
+        country: d.country || 'International',
+        director: d.umusobanuzi || '—',
+        cast: [],
+        rating: Number(d.rating || 0),
+        ageRating: d.ageRating || 'PG-13',
+        quality: d.quality || 'HD',
+        isFeatured: Boolean(d.isFeatured || d.isHeroFeatured),
+        isPopular: Boolean(d.isPopular || d.isTrending),
+        status: (d.status === 'DRAFT' || d.status === 'UNPUBLISHED' ? d.status : 'PUBLISHED'),
+        access: d.access === 'PREMIUM' ? 'PREMIUM' : 'FREE',
+        createdAt: d.createdAt || new Date().toISOString(),
+        updatedAt: d.updatedAt || new Date().toISOString(),
+        ...(d.tmdbId ? { tmdbId: d.tmdbId } : {}),
+        ...(d.source ? { source: d.source } : {}),
+      } as MovieItem));
+      setFirestoreMovies(mapped);
+    });
+    return () => {
+      unsubMembership();
+      unsubFirestoreMovies();
+    };
   }, []);
+
+  useActivityTracker(activeTab, firebaseUser, Boolean(headerSearchQuery.trim()));
 
   // Handler to toggle watchlist
   const handleToggleWatchlist = (id: string) => {
@@ -244,7 +295,7 @@ export default function App() {
   }, [firebaseUser, authProfile, user]);
 
   return (
-    <div className="relative min-h-screen bg-[#090d18] text-slate-100 font-sans selection:bg-[#7c94ff] selection:text-slate-950 overflow-x-hidden flex flex-col select-none rwanda-ambient-bg">
+    <div className="relative min-h-screen bg-[#090d18] text-slate-100 font-sans selection:bg-[#7c94ff] selection:text-slate-950 overflow-x-clip flex flex-col select-none rwanda-ambient-bg">
       
       {/* ==========================================
           1. TOP NAVIGATION HEADER
@@ -270,11 +321,41 @@ export default function App() {
           }
         }}
         onOpenSearch={() => handleOpenSearch('Movies')}
-        onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
+        onOpenSubscribe={() => setActiveTab('membership')}
         onOpenSettings={() => setIsSettingsModalOpen(true)}
         onOpenDeveloper={() => setIsDeveloperPortalOpen(true)}
         onOpenRequestModal={() => setIsRequestModalOpen(true)}
         onReplayIntro={handleReplayIntro}
+        onAdAction={(btn) => {
+          const dest = (btn.destination || '').trim();
+          if (btn.actionType === 'premium') {
+            setActiveTab('membership');
+            return;
+          }
+          if (btn.actionType === 'movie') {
+            const match = movies.find((m) => m.id === dest) || firestoreMovies.find((m) => m.id === dest);
+            if (match) setSelectedMovie(match);
+            else setSelectedMovie(null);
+            setActiveTab('movies');
+            return;
+          }
+          if (btn.actionType === 'series') {
+            const match = series.find((s) => s.id === dest);
+            if (match) setSelectedSeries(match);
+            setActiveTab('series');
+            return;
+          }
+          if (btn.actionType === 'url' && (dest.startsWith('https://') || dest.startsWith('http://'))) {
+            window.open(dest, '_blank', 'noopener,noreferrer');
+            return;
+          }
+          const allowedTabs = new Set(['home', 'movies', 'series', 'channels', 'matches', 'news', 'radio', 'membership', 'watchlist', 'account']);
+          if (allowedTabs.has(dest)) {
+            setActiveTab(dest as any);
+          } else {
+            setActiveTab('membership');
+          }
+        }}
         user={effectiveUser}
         watchlistCount={watchlist.length}
         notifications={notifications}
@@ -298,7 +379,7 @@ export default function App() {
         onOpenSearch={() => handleOpenSearch('Movies')}
         onOpenChat={() => setIsChatOpen(true)}
         onOpenSettings={() => setIsSettingsModalOpen(true)}
-        onOpenSubscribe={() => setIsSubscribeModalOpen(true)}
+        onOpenSubscribe={() => setActiveTab('membership')}
         onOpen3DStage={() =>
           setThreeDStageState({
             isOpen: true,
@@ -311,10 +392,10 @@ export default function App() {
           3. MAIN CONTENT ROUTER & VIEWPORT
           ========================================== */}
       <main
-        className={`flex-1 w-full transition-all pl-0 md:pl-[108px] md:pb-0 ${
+        className={`flex-1 w-full transition-all pl-0 md:pl-[88px] md:pb-0 ${
           activeRadioStation && !isRadioMiniDismissed && activeTab !== 'radio'
-            ? 'pb-[calc(142px+env(safe-area-inset-bottom,0px))] md:pb-24'
-            : 'pb-[calc(76px+env(safe-area-inset-bottom,0px))]'
+            ? 'pb-24 md:pb-24'
+            : 'pb-6'
         }`}
       >
         
@@ -435,13 +516,12 @@ export default function App() {
                 isWatchlisted={watchlist.includes(selectedMovie.id)}
               />
             ) : (
-              <MovieSearchSplitView
-                movies={movies}
+              <MoviesDiscoveryPage
+                movies={firestoreMovies}
                 series={series}
                 channels={channels}
                 user={user}
-                initialCategory="Movies"
-                moviesOnly={true}
+                watchlist={watchlist}
                 onSelectMovie={(movie) => {
                   setSelectedMovie(movie);
                 }}
@@ -506,6 +586,15 @@ export default function App() {
           />
         )}
 
+        {/* VIEW 6B: PLAYBOX FREE & PLUS MEMBERSHIP PAGE */}
+        {activeTab === 'membership' && (
+          <MembershipPage
+            config={membershipConfig}
+            onNavigateHome={() => setActiveTab('home')}
+            onNavigateAccount={() => setActiveTab('account')}
+          />
+        )}
+
         {/* VIEW 7: USER ACCOUNT, PERSONALIZATION, SUBSCRIPTION & WATCHLIST DASHBOARD */}
         {(activeTab === 'account' || activeTab === 'watchlist') && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
@@ -535,7 +624,11 @@ export default function App() {
             </div>
 
             {accountViewMode === 'firebase' ? (
-              <FirebaseAccountPage onOpenAdmin={() => setActiveTab('admin')} />
+              <FirebaseAccountPage
+                onOpenAdmin={() => setActiveTab('admin')}
+                onOpenMembership={() => setActiveTab('membership')}
+                membershipConfig={membershipConfig}
+              />
             ) : (
               <UserAccountDashboard
                 user={effectiveUser}
@@ -600,26 +693,6 @@ export default function App() {
       )}
 
       {/* ==========================================
-          4. MOBILE FOOTER NAVIGATION (HORIZONTAL BOTTOM TAB FOR PHONES)
-          ========================================== */}
-      {activeTab !== 'admin' && (
-        <MobileFooterNav
-          activeTab={activeTab}
-          setActiveTab={(tab) => {
-            if (tab === 'matches') {
-              setFootballInitialSection('home');
-              setSelectedMatchId(null);
-            }
-            setActiveTab(tab as any);
-          }}
-          onOpenSettings={() => setIsSettingsModalOpen(true)}
-          onOpenSearch={() => handleOpenSearch('All')}
-          user={effectiveUser}
-          watchlistCount={watchlist.length}
-        />
-      )}
-
-      {/* ==========================================
           5. SETTINGS & ACCOUNT / PAYMENTS HUB MODAL
           ========================================== */}
       <SettingsHubModal
@@ -630,7 +703,7 @@ export default function App() {
         downloads={downloads}
         onOpenSubscribe={() => {
           setIsSettingsModalOpen(false);
-          setIsSubscribeModalOpen(true);
+          setActiveTab('membership');
         }}
         onOpenAdmin={() => {
           setIsSettingsModalOpen(false);
@@ -644,12 +717,14 @@ export default function App() {
           MODALS & OVERLAYS
           ========================================== */}
       
-      {/* Subscription & Payment Modal (MTN MoMo, Airtel Money, Card) */}
+      {/* Membership Preview Modal (Launch Mode Aware) */}
       <SubscriptionModal
         isOpen={isSubscribeModalOpen}
         onClose={() => setIsSubscribeModalOpen(false)}
         plans={plans}
         user={user}
+        membershipConfig={membershipConfig}
+        onOpenMembershipPage={() => setActiveTab('membership')}
         onSuccess={() => {
           refreshAppData();
         }}

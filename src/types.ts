@@ -406,6 +406,62 @@ export interface UserSubscription {
   autoRenew?: boolean;
 }
 
+export type MembershipPlanType = 'FREE' | 'PLUS';
+export type MembershipAccountStatus = 'ACTIVE' | 'COMING_SOON' | 'EXPIRED' | 'CANCELLED';
+export type PlusBillingPeriod = 'monthly' | 'quarterly' | 'yearly';
+
+export interface MembershipConfig {
+  id: string;
+  subscriptionSystemEnabled: boolean; // default: false (Launch Mode)
+  subscriptionLaunchMode: boolean;    // default: true
+  scheduledLaunchDate: string;        // optional ISO date YYYY-MM-DD or ''
+  exchangeRateRwfPerUsd: number;      // e.g. 1400 (displayed whenever referenced)
+  freePlanName: string;               // PLAYBOX FREE
+  freePlanTagline: string;
+  freePlanPriceUsd: number;           // 0
+  freePlanPriceRwf: number;           // 0
+  freePlanBenefits: string[];
+  freePlanRestrictions: string[];
+  plusPlanName: string;               // PLAYBOX PLUS
+  plusPlanTagline: string;
+  plusPlanPriceUsd: number;           // 1
+  plusPlanPriceRwf: number;           // 1400
+  plusPlanBillingPeriod: PlusBillingPeriod;
+  plusPlanAvailable: boolean;         // false initially during launch mode
+  plusPlanPromoBadge: string;
+  plusPlanBenefits: string[];
+  plusPlanRestrictions: string[];
+  comingSoonMessage: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export type AnalyticsSectionKey =
+  | 'home'
+  | 'movies'
+  | 'series'
+  | 'football'
+  | 'livetv'
+  | 'radio'
+  | 'search'
+  | 'watchlist'
+  | 'membership'
+  | 'account';
+
+export interface UserSessionRecord {
+  id: string;
+  uid: string;
+  sessionStart: string;
+  lastActivity: string;
+  sessionEnd: string;
+  activeDurationSeconds: number;
+  deviceCategory: 'mobile' | 'tablet' | 'desktop';
+  sectionsVisited: string[];
+  dayKey: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ==========================================
 // 5. USER ACCOUNTS, WATCH HISTORY & DOWNLOADS
 // ==========================================

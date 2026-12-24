@@ -50,7 +50,7 @@ import {
   NO_POSTER_PLACEHOLDER
 } from '../services/tmdbService';
 import { VideoPlayer } from './VideoPlayer';
-import { saveMovieToFirestore } from '../services/firestoreMovieService';
+import { saveMovieToFirestoreDetailed } from '../services/firestoreMovieService';
 
 type TmdbCategoryKey = 'trending' | 'popular' | 'top_rated' | 'now_playing' | 'upcoming' | 'tv_popular';
 
@@ -112,11 +112,31 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
   // Stream preview test state inside modal
   const [testStreamPlaying, setTestStreamPlaying] = useState(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
 
   // Common Umusobanuzi list
   const interpretersList = ['Junior Giti', 'Rocky Kimomo', 'Sankara', 'Gaheza', 'Yanga', 'Chris', 'Savimbi', 'Master P', 'Lionel Sabin'];
 
-  // Map of existing movies/series by clean normalized title for instant matching
+  // Map existing movies/series primarily by TMDB ID (prevents duplicates), secondarily by normalized title
+  const existingLibraryByTmdbId = useMemo(() => {
+    const map = new Map<string, { type: 'movie' | 'series'; item: MovieItem | SeriesItem }>();
+    movies.forEach((m) => {
+      const tmdbAttr = (m as any).tmdbId;
+      if (tmdbAttr) map.set(`movie:${tmdbAttr}`, { type: 'movie', item: m });
+      if (m.id.startsWith('mov_tmdb_')) {
+        map.set(`movie:${m.id.replace('mov_tmdb_', '')}`, { type: 'movie', item: m });
+      }
+    });
+    series.forEach((s) => {
+      const tmdbAttr = (s as any).tmdbId;
+      if (tmdbAttr) map.set(`series:${tmdbAttr}`, { type: 'series', item: s });
+      if (s.id.startsWith('ser_tmdb_')) {
+        map.set(`series:${s.id.replace('ser_tmdb_', '')}`, { type: 'series', item: s });
+      }
+    });
+    return map;
+  }, [movies, series]);
+
   const existingLibraryMap = useMemo(() => {
     const map = new Map<string, { type: 'movie' | 'series'; item: MovieItem | SeriesItem }>();
     movies.forEach((m) => {
@@ -259,14 +279,17 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
     setIsLoadingDetails(true);
     setTestStreamPlaying(false);
     setSaveSuccessMessage(null);
+    setSaveErrorMessage(null);
 
     const title = getTmdbTitle(item);
     const yearStr = getTmdbYear(item);
     const mediaType = getTmdbMediaType(item);
     const isTv = mediaType === 'tv' || selectedCategory === 'tv_popular';
 
-    // Check if this item already exists in local/cloud library
-    const match = existingLibraryMap.get(title.trim().toLowerCase());
+    // Match by TMDB ID first (prevents duplicates), fallback to normalized title
+    const match =
+      existingLibraryByTmdbId.get(`${isTv ? 'series' : 'movie'}:${item.id}`) ||
+      existingLibraryMap.get(title.trim().toLowerCase());
     
     // Set basic info initially
     setFormTitle(title);
@@ -366,8 +389,10 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
   // Handle saving the stream link and publishing to client library
   const handleSaveAndPublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveErrorMessage(null);
+    setSaveSuccessMessage(null);
     if (!formTitle.trim() || !formStreamUrl.trim()) {
-      alert('Please provide a title and valid Video Stream URL');
+      setSaveErrorMessage('Please provide a title and valid Video Stream URL.');
       return;
     }
 
@@ -377,9 +402,14 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
       .replace(/[^a-z0-9]+/g, '-');
 
     if (contentType === 'movie') {
-      // Find existing movie or generate new ID
-      const existingMatch = movies.find((m) => m.title.trim().toLowerCase() === formTitle.trim().toLowerCase());
-      const movieId = existingMatch ? existingMatch.id : `mov_tmdb_${selectedTmdbItem?.id || Date.now()}`;
+      // Match existing movie primarily by TMDB ID, fallback to normalized title
+      const tmdbIdNum = selectedTmdbItem?.id;
+      const existingMatch =
+        (tmdbIdNum
+          ? movies.find((m) => m.id === `mov_tmdb_${tmdbIdNum}` || (m as any).tmdbId === tmdbIdNum)
+          : undefined) ||
+        movies.find((m) => m.title.trim().toLowerCase() === formTitle.trim().toLowerCase());
+      const movieId = existingMatch ? existingMatch.id : `mov_tmdb_${tmdbIdNum || Date.now()}`;
 
       const moviePayload: MovieItem = {
         id: movieId,
@@ -413,12 +443,15 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
 
       onSaveMovie(moviePayload);
 
-      // Also mirror to Firestore if available
-      try {
-        await saveMovieToFirestore({
+      // Persist directly to canonical Firestore 'movies' collection & report honest result
+      const fbResult = await saveMovieToFirestoreDetailed(
+        {
           id: movieId,
+          slug: moviePayload.slug,
           title: moviePayload.title,
           videoUrl: moviePayload.videoUrl,
+          lowVideoUrl: moviePayload.lowVideoUrl,
+          hdVideoUrl: moviePayload.hdVideoUrl,
           posterUrl: moviePayload.posterUrl,
           backdropUrl: moviePayload.backdropUrl,
           umusobanuzi: moviePayload.director,
@@ -428,13 +461,35 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
           quality: moviePayload.quality,
           duration: moviePayload.duration,
           genres: moviePayload.genres,
-          type: 'movie'
-        });
-      } catch (err) {
-        console.warn('Firestore mirror note:', err);
+          language: moviePayload.language,
+          country: moviePayload.country,
+          ageRating: moviePayload.ageRating,
+          access: moviePayload.access,
+          status: 'PUBLISHED',
+          isEnabled: true,
+          isFeatured: moviePayload.isFeatured,
+          isPopular: moviePayload.isPopular,
+          isHeroFeatured: moviePayload.isFeatured,
+          isTrending: moviePayload.isPopular,
+          downloadEnabled: moviePayload.downloadEnabled,
+          source: 'tmdb',
+          tmdbId: tmdbIdNum,
+          type: 'movie',
+          type_category: moviePayload.genres?.[0] || 'Action',
+          posterStoragePath: (existingMatch as any)?.posterStoragePath,
+          backdropStoragePath: (existingMatch as any)?.backdropStoragePath,
+        },
+        !existingMatch
+      );
+
+      if (!fbResult.persistedToFirestore) {
+        setSaveErrorMessage(
+          `Saved locally only — Firestore sync failed: ${fbResult.error || 'Verify verified admin sign-in and security rules.'}`
+        );
+        return;
       }
 
-      setSaveSuccessMessage(`Success! "${moviePayload.title}" is now published with stream URL in client library.`);
+      setSaveSuccessMessage(`Saved "${moviePayload.title}" to Firestore collection "movies" (${movieId}) and published.`);
     } else {
       // TV Series
       const existingMatch = series.find((s) => s.title.trim().toLowerCase() === formTitle.trim().toLowerCase());
@@ -674,9 +729,11 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
                 const posterUrl = getTmdbPosterUrl(item.poster_path, 'w342');
                 const rating = item.vote_average ? Number(item.vote_average).toFixed(1) : 'N/A';
                 
-                // Match against existing library
+                // Match against existing library primarily by TMDB ID
                 const cleanKey = title.trim().toLowerCase();
-                const matchedItem = existingLibraryMap.get(cleanKey);
+                const matchedItem =
+                  existingLibraryByTmdbId.get(`${mediaType === 'tv' ? 'series' : 'movie'}:${item.id}`) ||
+                  existingLibraryMap.get(cleanKey);
                 const isInLibrary = Boolean(matchedItem);
 
                 return (
@@ -816,11 +873,17 @@ export const AdminTmdbExplorer: React.FC<AdminTmdbExplorerProps> = ({
               </button>
             </div>
 
-            {/* Success Banner */}
+            {/* Success / Error Banner */}
             {saveSuccessMessage && (
               <div className="p-4 rounded-2xl bg-emerald-950/90 border border-emerald-500 text-emerald-300 text-xs font-bold flex items-center gap-3 animate-in fade-in">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
                 <span>{saveSuccessMessage}</span>
+              </div>
+            )}
+            {saveErrorMessage && (
+              <div className="p-4 rounded-2xl bg-rose-950/90 border border-rose-500 text-rose-200 text-xs font-bold flex items-center gap-3">
+                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+                <span>{saveErrorMessage}</span>
               </div>
             )}
 

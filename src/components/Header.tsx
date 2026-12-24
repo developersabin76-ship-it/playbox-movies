@@ -16,11 +16,14 @@ import {
   Settings,
   Crown,
   ChevronRight,
+  ChevronDown,
   Film,
 } from 'lucide-react';
 import { UserProfile, NotificationItem } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { PlayBoxLogo } from './PlayBoxLogo';
+import { HeaderAdBanner } from './HeaderAdBanner';
+import { HeaderAd, HeaderAdButton } from '../services/headerAdsService';
 
 interface HeaderProps {
   activeTab: string;
@@ -34,6 +37,7 @@ interface HeaderProps {
   onOpenDeveloper?: () => void;
   onOpenRequestModal?: () => void;
   onReplayIntro?: () => void;
+  onAdAction?: (btn: HeaderAdButton, ad: HeaderAd) => void;
   user: UserProfile;
   watchlistCount?: number;
   notifications?: NotificationItem[];
@@ -76,16 +80,20 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSearch,
   onOpenSubscribe,
   onOpenSettings,
+  onAdAction,
   user,
   watchlistCount = 0,
   notifications = [],
 }) => {
   const { firebaseUser, profile, openAuthModal } = useAuth();
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [isDesktopSearchOpen, setIsDesktopSearchOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const notifRef = useRef<HTMLDivElement | null>(null);
+  const desktopSearchRef = useRef<HTMLDivElement | null>(null);
+  const desktopInputRef = useRef<HTMLInputElement | null>(null);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveName = profile?.displayName || firebaseUser?.displayName || user.name;
@@ -100,12 +108,21 @@ export const Header: React.FC<HeaderProps> = ({
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setIsNotifOpen(false);
       }
+      if (desktopSearchRef.current && !desktopSearchRef.current.contains(e.target as Node)) {
+        setIsDesktopSearchOpen(false);
+      }
     };
-    if (isNotifOpen) {
+    if (isNotifOpen || isDesktopSearchOpen) {
       document.addEventListener('mousedown', handleOutside);
     }
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [isNotifOpen]);
+  }, [isNotifOpen, isDesktopSearchOpen]);
+
+  useEffect(() => {
+    if (isDesktopSearchOpen) {
+      window.setTimeout(() => desktopInputRef.current?.focus(), 60);
+    }
+  }, [isDesktopSearchOpen]);
 
   useEffect(() => {
     if (isMobileSearchOpen) {
@@ -133,28 +150,6 @@ export const Header: React.FC<HeaderProps> = ({
   const markAllRead = () => {
     setReadIds(new Set(notifications.map((n) => n.id)));
   };
-
-  const navButtons = [
-    { id: 'home', label: 'Home', icon: Home, active: activeTab === 'home', tone: 'blue' },
-    {
-      id: 'movies',
-      label: 'Movies',
-      icon: Clapperboard,
-      active: activeTab === 'movies' || activeTab === 'categories',
-      tone: 'blue',
-    },
-    { id: 'series', label: 'Series', icon: Layers, active: activeTab === 'series', tone: 'blue' },
-    { id: 'channels', label: 'Live TV', icon: Tv, active: activeTab === 'channels', tone: 'blue' },
-    { id: 'radio', label: 'FM Radio', icon: Radio, active: activeTab === 'radio', tone: 'purple' },
-    {
-      id: 'matches',
-      label: 'Live Football',
-      icon: MiniSoccerIcon,
-      active: activeTab === 'matches',
-      tone: 'emerald',
-    },
-    { id: 'news', label: 'News', icon: Newspaper, active: activeTab === 'news', tone: 'purple' },
-  ];
 
   const mobileSheetLinks = [
     {
@@ -217,13 +212,19 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-[#050a18]/94 backdrop-blur-2xl border-b border-blue-500/15 pt-safe select-none">
-        <div className="max-w-[1600px] mx-auto h-14 sm:h-[72px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 lg:gap-4">
-          {/* Zone 1: Brand Lockup (compact on mobile) */}
+      <header className="sticky top-0 z-50 w-full bg-[#030712]/96 backdrop-blur-2xl border-b border-cyan-500/25 pt-safe select-none shadow-[0_6px_28px_rgba(0,0,0,0.6),0_1px_18px_rgba(6,182,212,0.16)]">
+        {/* Subtle bottom neon sweep line */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-blue-600/20 via-cyan-400/75 to-emerald-400/65"
+        />
+
+        <div className="max-w-[1680px] mx-auto h-12 sm:h-[68px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5">
+          {/* Zone 1: Brand Lockup (left) */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="flex items-center shrink-0 min-h-[44px] cursor-pointer group text-left"
+            className="flex items-center shrink-0 min-h-[40px] cursor-pointer group text-left"
             aria-label="PLAYBOX Home"
           >
             <span className="sm:hidden">
@@ -239,67 +240,66 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </button>
 
-          {/* Zone 2: Horizontal Navigation Pills (Desktop) */}
-          <nav
-            aria-label="Main Navigation"
-            className="hidden xl:flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-          >
-            {navButtons.map((btn) => {
-              const Icon = btn.icon;
-              const activeClass =
-                btn.tone === 'emerald'
-                  ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/70 shadow-[0_0_18px_rgba(16,185,129,0.35)]'
-                  : btn.tone === 'purple'
-                  ? 'bg-violet-600/25 text-violet-100 border-violet-400/70 shadow-[0_0_18px_rgba(139,92,246,0.35)]'
-                  : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-sky-400/70 shadow-[0_0_18px_rgba(59,130,246,0.45)]';
+          {/* Subtle vertical divider between logo & header video banner on desktop */}
+          <span aria-hidden="true" className="hidden md:block w-px h-8 bg-white/15 shrink-0" />
 
-              return (
-                <button
-                  key={btn.id}
-                  type="button"
-                  onClick={() => setActiveTab(btn.id)}
-                  className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                    btn.active
-                      ? activeClass
-                      : 'bg-[#0b132a]/85 text-slate-300 hover:text-white border-white/10 hover:border-blue-400/40'
-                  }`}
+          {/* Zone 2: Centered Animated Full HD Header Ad Banner (desktop/tablet) */}
+          <div className="hidden md:flex flex-1 min-w-0 max-w-[760px] mx-auto">
+            <HeaderAdBanner variant="desktop" onAdAction={onAdAction} />
+          </div>
+
+          {/* Zone 3: Compact Search + Notifications + Green Premium Button + Avatar Profile */}
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0 justify-end">
+            {/* Desktop/Tablet Compact Search Toggle & Popover */}
+            <div className="relative hidden sm:block" ref={desktopSearchRef}>
+              <button
+                type="button"
+                onClick={() => setIsDesktopSearchOpen((v) => !v)}
+                aria-label="Search movies, channels, or live matches"
+                aria-expanded={isDesktopSearchOpen}
+                className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                  isDesktopSearchOpen
+                    ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
+                    : 'bg-[#0b132a]/90 border-white/10 text-slate-300 hover:text-white hover:border-cyan-400/40'
+                }`}
+                title="Search"
+              >
+                {isDesktopSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+              </button>
+
+              {isDesktopSearchOpen && (
+                <form
+                  onSubmit={(e) => {
+                    handleFormSubmit(e);
+                    setIsDesktopSearchOpen(false);
+                  }}
+                  className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#070f24]/98 border border-cyan-400/35 p-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.75)] z-50"
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{btn.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Zone 3: Search + Notifications + Account + Mobile Menu */}
-          <div className="flex items-center gap-1 sm:gap-2.5 flex-1 sm:flex-initial xl:flex-initial justify-end min-w-0">
-            {/* Desktop/Tablet Inline Search */}
-            <form
-              onSubmit={handleFormSubmit}
-              className="hidden sm:block flex-1 xl:w-64 2xl:w-72 max-w-sm min-w-0"
-            >
-              <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => onSearchChange?.(e.target.value)}
-                  placeholder="Search movies, channels..."
-                  aria-label="Search movies, channels, or live matches"
-                  className="w-full h-10 pl-9 pr-8 rounded-full bg-[#0c142c]/95 border border-blue-400/20 focus:border-sky-400/70 focus:ring-2 focus:ring-blue-500/20 text-sm text-slate-100 placeholder-slate-400 outline-none transition-all"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => onSearchChange?.('')}
-                    className="absolute right-2.5 p-1 rounded-full text-slate-400 hover:text-white cursor-pointer"
-                    aria-label="Clear search"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </form>
+                  <div className="relative flex items-center">
+                    <Search className="w-4 h-4 text-cyan-400 absolute left-3 pointer-events-none" />
+                    <input
+                      ref={desktopInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => onSearchChange?.(e.target.value)}
+                      placeholder="Search movies, series, TV..."
+                      aria-label="Search movies, channels, or live matches"
+                      className="w-full h-10 pl-9 pr-8 rounded-xl bg-[#0c1632] border border-blue-400/25 focus:border-cyan-400/75 text-sm text-slate-100 placeholder-slate-400 outline-none"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => onSearchChange?.('')}
+                        className="absolute right-2 p-1 rounded-full text-slate-400 hover:text-white cursor-pointer"
+                        aria-label="Clear search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
 
             {/* Mobile Expandable Search Button */}
             <button
@@ -307,7 +307,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setIsMobileSearchOpen((v) => !v)}
               aria-label={isMobileSearchOpen ? 'Close search' : 'Open search'}
               aria-expanded={isMobileSearchOpen}
-              className={`sm:hidden w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+              className={`sm:hidden w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                 isMobileSearchOpen
                   ? 'bg-cyan-500/20 text-cyan-300'
                   : 'text-slate-200 hover:bg-white/10'
@@ -321,13 +321,13 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setIsNotifOpen((prev) => !prev)}
-                className="relative w-11 h-11 sm:w-9 sm:h-9 rounded-full sm:bg-[#0c142c] hover:bg-white/10 sm:hover:bg-[#131f42] sm:border sm:border-white/10 flex items-center justify-center text-slate-200 sm:text-slate-300 hover:text-white transition-colors cursor-pointer"
+                className="relative w-10 h-10 sm:w-9 sm:h-9 rounded-full sm:bg-[#0b132a]/90 hover:bg-white/10 sm:hover:bg-[#131f42] sm:border sm:border-white/10 flex items-center justify-center text-slate-200 sm:text-slate-300 hover:text-white transition-colors cursor-pointer"
                 title="Notifications"
                 aria-label="Notifications"
               >
                 <Bell className="w-5 h-5 sm:w-4 sm:h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 sm:-top-1 sm:-right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                  <span className="absolute top-1.5 right-1.5 sm:-top-1 sm:-right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none shadow-[0_0_8px_rgba(244,63,94,0.65)]">
                     {unreadCount}
                   </span>
                 )}
@@ -378,58 +378,54 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Mobile More Menu Trigger (Series, Radio, Search, Watchlist, Settings) */}
+            {/* Green Glowing Premium Button (desktop/tablet, matching reference) */}
+            <button
+              type="button"
+              onClick={() => (onOpenSubscribe ? onOpenSubscribe() : setActiveTab('membership'))}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 lg:px-4 h-9 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 border border-emerald-300/60 text-white text-xs font-bold shadow-[0_0_20px_rgba(16,185,129,0.45)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-300 fill-amber-300/60" />
+              <span>Premium</span>
+            </button>
+
+            {/* User Avatar & Profile Button (desktop/tablet) */}
+            <button
+              type="button"
+              onClick={() => (isSignedIn ? setActiveTab('account') : openAuthModal('login'))}
+              className="hidden sm:inline-flex items-center gap-1.5 pl-0.5 pr-2 h-9 rounded-full bg-[#0b132a]/85 hover:bg-[#131f42] border border-white/15 hover:border-emerald-400/40 transition-colors cursor-pointer shrink-0"
+              title={isSignedIn ? effectiveName || 'Account' : 'Login / Sign Up'}
+              aria-label={isSignedIn ? effectiveName || 'Account' : 'Login / Sign Up'}
+            >
+              <span className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0">
+                {effectivePhoto ? (
+                  <img
+                    src={effectivePhoto}
+                    alt={effectiveName || 'Profile'}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+            </button>
+
+            {/* Mobile More Menu Trigger */}
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
               aria-label="More pages and settings"
-              className="md:hidden w-11 h-11 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-
-            {/* User Avatar (Desktop/Tablet) */}
-            <button
-              type="button"
-              onClick={() =>
-                isSignedIn
-                  ? setActiveTab('account')
-                  : onOpenSettings
-                  ? onOpenSettings()
-                  : openAuthModal('login')
-              }
-              className="hidden sm:flex w-9 h-9 rounded-full bg-gradient-to-br from-blue-600/30 to-violet-600/40 hover:from-blue-500/40 hover:to-violet-500/50 border border-sky-400/40 items-center justify-center text-xs font-bold text-white shrink-0 transition-colors cursor-pointer overflow-hidden"
-              title={effectiveName || 'Account'}
-              aria-label="Account"
-            >
-              {effectivePhoto ? (
-                <img
-                  src={effectivePhoto}
-                  alt={effectiveName || 'Profile'}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                initials
-              )}
-            </button>
-
-            {/* Primary Account Button (Desktop/Tablet) */}
-            <button
-              type="button"
-              onClick={() => (isSignedIn ? setActiveTab('account') : openAuthModal('login'))}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white text-xs font-bold shadow-[0_0_20px_rgba(99,102,241,0.4)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <UserIcon className="w-3.5 h-3.5" />
-              <span>
-                {isSignedIn
-                  ? firstName && firstName.length <= 12
-                    ? firstName
-                    : 'Account'
-                  : 'Login / Sign Up'}
-              </span>
-            </button>
           </div>
+        </div>
+
+        {/* Mobile Compact Animated Header Ad Strip */}
+        <div className="md:hidden px-2.5 pb-1.5">
+          <HeaderAdBanner variant="mobile" onAdAction={onAdAction} />
         </div>
 
         {/* Expandable Mobile Search Bar */}
@@ -439,7 +435,7 @@ export const Header: React.FC<HeaderProps> = ({
               handleFormSubmit(e);
               setIsMobileSearchOpen(false);
             }}
-            className="sm:hidden px-3 pb-3 pt-0.5 bg-[#050a18]/98 border-t border-white/5"
+            className="sm:hidden px-3 pb-2.5 pt-0.5 bg-[#050a18]/98 border-t border-white/5"
           >
             <div className="relative flex items-center">
               <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 pointer-events-none" />
@@ -450,7 +446,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onChange={(e) => onSearchChange?.(e.target.value)}
                 placeholder="Search movies, series, TV, matches..."
                 aria-label="Search movies, series, TV, or matches"
-                className="w-full h-11 pl-10 pr-10 rounded-xl bg-[#0c142c] border border-cyan-500/35 focus:border-cyan-400 text-base text-white placeholder-slate-400 outline-none"
+                className="w-full h-10 pl-10 pr-10 rounded-xl bg-[#0c142c] border border-cyan-500/35 focus:border-cyan-400 text-base text-white placeholder-slate-400 outline-none"
               />
               {searchQuery && (
                 <button
@@ -465,6 +461,57 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </form>
         )}
+
+        {/* Mobile Sticky Horizontal Navigation Strip Above Content */}
+        <nav
+          aria-label="Mobile Horizontal Navigation"
+          className="md:hidden border-t border-blue-500/15 bg-[#040814]/96 px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+        >
+          {[
+            { id: 'home', label: 'Home', icon: Home, tone: 'blue' },
+            { id: 'movies', label: 'Movies', icon: Clapperboard, tone: 'blue' },
+            { id: 'series', label: 'Series', icon: Layers, tone: 'purple' },
+            { id: 'channels', label: 'Live TV', icon: Tv, tone: 'blue' },
+            { id: 'radio', label: 'Radio', icon: Radio, tone: 'purple' },
+            { id: 'matches', label: 'Football', icon: MiniSoccerIcon, tone: 'emerald' },
+            { id: 'membership', label: 'Membership', icon: Crown, tone: 'purple' },
+            { id: 'account', label: isSignedIn ? 'Profile' : 'Sign In', icon: UserIcon, tone: 'blue' },
+          ].map((mTab) => {
+            const Icon = mTab.icon;
+            const isActive =
+              mTab.id === 'movies'
+                ? activeTab === 'movies' || activeTab === 'categories'
+                : mTab.id === 'matches'
+                ? activeTab === 'matches' || activeTab === 'news'
+                : mTab.id === 'account'
+                ? activeTab === 'account' || activeTab === 'watchlist'
+                : activeTab === mTab.id;
+
+            const activeCls =
+              mTab.tone === 'emerald'
+                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/70'
+                : mTab.tone === 'purple'
+                ? 'bg-violet-600/30 text-violet-100 border-violet-400/70'
+                : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-sky-400/70 shadow-[0_0_12px_rgba(59,130,246,0.35)]';
+
+            return (
+              <button
+                key={mTab.id}
+                type="button"
+                onClick={() => setActiveTab(mTab.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  isActive
+                    ? activeCls
+                    : 'bg-[#0b132a]/80 text-slate-300 border-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{mTab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {/* Mobile Bottom Sheet Menu for Secondary Destinations */}
@@ -523,25 +570,24 @@ export const Header: React.FC<HeaderProps> = ({
                 );
               })}
 
-              {onOpenSubscribe && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    onOpenSubscribe();
-                  }}
-                  className="w-full min-h-[56px] mt-2 px-4 py-3 rounded-2xl bg-gradient-to-r from-violet-600/40 to-blue-600/40 border border-violet-400/50 flex items-center justify-between gap-3 text-left cursor-pointer"
-                >
-                  <span className="flex items-center gap-3">
-                    <Crown className="w-5 h-5 text-amber-300 shrink-0" />
-                    <span>
-                      <span className="block text-sm font-bold text-white">PLAYBOX VIP Pass</span>
-                      <span className="block text-xs text-violet-200">Full HD &amp; offline downloads</span>
-                    </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (onOpenSubscribe) onOpenSubscribe();
+                  else setActiveTab('membership');
+                }}
+                className="w-full min-h-[56px] mt-2 px-4 py-3 rounded-2xl bg-gradient-to-r from-violet-600/40 to-blue-600/40 border border-violet-400/50 flex items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <span className="flex items-center gap-3">
+                  <Crown className="w-5 h-5 text-cyan-300 shrink-0" />
+                  <span>
+                    <span className="block text-sm font-bold text-white">PLAYBOX Membership</span>
+                    <span className="block text-xs text-cyan-200">PLAYBOX FREE &amp; PLAYBOX PLUS</span>
                   </span>
-                  <ChevronRight className="w-4 h-4 text-amber-300 shrink-0" />
-                </button>
-              )}
+                </span>
+                <ChevronRight className="w-4 h-4 text-cyan-300 shrink-0" />
+              </button>
 
               <div className="pt-2 pb-3 px-1">
                 <button

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PlayBoxLoader } from './PlayBoxLoader';
 import Hls from 'hls.js';
 import { Play, Pause, Volume2, VolumeX, Maximize, AlertCircle, Loader2, RotateCcw } from 'lucide-react';
+import { VideoAdOverlay } from './VideoAdOverlay';
 
 interface HLSPlayerProps {
   streamUrl: string;
@@ -9,6 +10,7 @@ interface HLSPlayerProps {
   poster?: string;
   title?: string;
   onErrorChange?: (error: string | null) => void;
+  onVideoElement?: (el: HTMLVideoElement | null) => void;
 }
 
 export const HLSPlayer: React.FC<HLSPlayerProps> = ({
@@ -16,7 +18,8 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
   autoPlay = true,
   poster,
   title,
-  onErrorChange
+  onErrorChange,
+  onVideoElement
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -38,6 +41,11 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
   useEffect(() => {
     setUseProxyFallback(false);
   }, [streamUrl]);
+
+  useEffect(() => {
+    onVideoElement?.(videoRef.current);
+    return () => onVideoElement?.(null);
+  }, [onVideoElement]);
 
   const effectiveStreamUrl =
     useProxyFallback && streamUrl.startsWith('https://')
@@ -276,6 +284,13 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
         className="w-full h-full object-contain cursor-pointer"
       />
 
+      <VideoAdOverlay
+        category="tv"
+        isPlaying={isPlaying && !errorMessage}
+        mediaKey={`tv_${streamUrl}`}
+        bottomOffsetClass="bottom-14 sm:bottom-16"
+      />
+
       {/* Unmute helper */}
       {isMuted && isPlaying && !errorMessage && !isLoading && (
         <button
@@ -330,8 +345,8 @@ export const HLSPlayer: React.FC<HLSPlayerProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-red-600 text-white font-extrabold">
-              LIVE HLS
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-600 text-white tracking-wider">
+              LIVE
             </span>
             <button
               onClick={toggleFullscreen}

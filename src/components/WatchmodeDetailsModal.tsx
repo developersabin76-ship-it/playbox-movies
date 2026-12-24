@@ -638,7 +638,7 @@ export const WatchmodeDetailsModal: React.FC<WatchmodeDetailsModalProps> = ({
                 </h3>
                 <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/70 border border-cyan-800/60 px-2.5 py-1 rounded flex items-center gap-1.5 shadow">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  STREAMED IN LIONEL STREAM
+                  PLAYBOX Player
                 </span>
               </div>
 

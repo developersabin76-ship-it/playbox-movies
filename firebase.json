@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "database": "ai-studio-lionelstream-5cbe7044-3970-414d-a09f-8234069f015e",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}

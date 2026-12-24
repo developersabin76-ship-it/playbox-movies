@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Film, Upload, Play, Sparkles, CheckCircle2, AlertCircle, Mic2, Tag, Database, Image, Clock, Flame } from 'lucide-react';
-import { saveMovieToFirestore } from '../services/firestoreMovieService';
+import { saveMovieToFirestoreDetailed } from '../services/firestoreMovieService';
 import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from '../services/tmdbService';
 
 interface UploadMovieModalProps {
@@ -116,8 +116,11 @@ export const UploadMovieModal: React.FC<UploadMovieModalProps> = ({
     };
 
     try {
-      // 1. Save directly to Firebase Firestore database
-      await saveMovieToFirestore(payload);
+      // 1. Save directly to canonical Firebase Firestore 'movies' database
+      const fbResult = await saveMovieToFirestoreDetailed(
+        { ...payload, status: 'PUBLISHED', isEnabled: true, source: 'manual' },
+        true
+      );
 
       // 2. Also notify backend
       fetch('/api/custom-movies', {
@@ -126,7 +129,14 @@ export const UploadMovieModal: React.FC<UploadMovieModalProps> = ({
         body: JSON.stringify(payload)
       }).catch(() => {});
 
-      setSuccessMessage(`"${title.trim()}" saved to database successfully & added to 3-second Hero Slider!`);
+      if (!fbResult.persistedToFirestore) {
+        setErrorMessage(
+          `Saved locally only — Firestore sync failed: ${fbResult.error || 'Ensure verified admin sign-in.'}`
+        );
+        return;
+      }
+
+      setSuccessMessage(`"${title.trim()}" saved to Firestore collection "movies" successfully!`);
       
       setTimeout(() => {
         onMovieAdded();

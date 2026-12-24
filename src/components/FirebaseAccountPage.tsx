@@ -18,9 +18,15 @@ import {
   MessageSquare,
   Send,
   KeyRound,
+  Crown,
+  Video,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { PlayBoxLogo } from './PlayBoxLogo';
+import { PromoAuthBanner } from './PromoAuthBanner';
+import { RecordingsLibrarySection } from './RecordingsLibrarySection';
+import { MembershipConfig } from '../types';
+import { DEFAULT_MEMBERSHIP_CONFIG, getEffectiveLaunchModeStatus } from '../services/membershipService';
 import {
   uploadUserProfilePicture,
   removeUserProfilePicture,
@@ -36,9 +42,15 @@ import { UI_LANGUAGES, CONTENT_LANGUAGES } from '../data/personalizationOptions'
 
 interface FirebaseAccountPageProps {
   onOpenAdmin?: () => void;
+  onOpenMembership?: () => void;
+  membershipConfig?: MembershipConfig;
 }
 
-export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpenAdmin }) => {
+export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
+  onOpenAdmin,
+  onOpenMembership,
+  membershipConfig = DEFAULT_MEMBERSHIP_CONFIG,
+}) => {
   const {
     authReady,
     firebaseUser,
@@ -61,10 +73,11 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
     toggleWatchlist,
     toggleFavorite,
     clearViewingHistory,
+    deleteAccount,
   } = useAuth();
 
   const [section, setSection] = useState<
-    'profile' | 'interests' | 'saved' | 'security' | 'feedback'
+    'profile' | 'interests' | 'saved' | 'recordings' | 'security' | 'feedback'
   >('profile');
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
@@ -83,6 +96,9 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
 
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteAcknowledge, setDeleteAcknowledge] = useState(false);
 
   React.useEffect(() => {
     if (profile) {
@@ -104,14 +120,15 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
 
   if (!firebaseUser || !profile) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="p-8 rounded-3xl ag-glass-blue border border-blue-500/40 space-y-5">
+      <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12 space-y-6">
+        <PromoAuthBanner variant="profile" dismissible={false} />
+        <div className="p-8 rounded-3xl ag-glass-blue border border-blue-500/40 space-y-5 text-center">
           <div className="flex justify-center">
             <PlayBoxLogo size="lg" layout="stacked" idSuffix="account" />
           </div>
           <div className="space-y-2">
             <h1 className="text-2xl font-black text-white">Your PLAYBOX Account</h1>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-slate-300 max-w-lg mx-auto">
               Sign in with Google or email to sync your watchlist, favorite football teams, viewing history, and personalized recommendations across devices.
             </p>
           </div>
@@ -128,6 +145,14 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
             >
               Create Account
             </button>
+            {onOpenMembership && (
+              <button
+                onClick={onOpenMembership}
+                className="min-h-[44px] px-5 py-3 rounded-2xl bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 text-sm font-bold cursor-pointer"
+              >
+                View Membership Plans
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -137,6 +162,25 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
   const providers = firebaseUser.providerData.map((p) => p.providerId);
   const hasGoogle = providers.includes('google.com');
   const hasPassword = providers.includes('password');
+  const { isLaunchMode } = getEffectiveLaunchModeStatus(membershipConfig);
+  const activePlanLabel =
+    profile.membershipType === 'PLUS' ? membershipConfig.plusPlanName : membershipConfig.freePlanName;
+
+  const handleDeleteOwnAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deleteAcknowledge) {
+      setStatusMsg({ type: 'err', text: 'Please confirm that you want to permanently delete your account.' });
+      return;
+    }
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      await deleteAccount(deletePassword.trim() || undefined);
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err?.message || 'Could not delete account right now.' });
+      setBusy(false);
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -317,6 +361,14 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg sm:text-2xl font-black text-white break-words">{profile.displayName}</h1>
+              <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-[10px] font-bold uppercase inline-flex items-center gap-1">
+                <Crown className="w-3 h-3" /> {activePlanLabel}
+              </span>
+              {isLaunchMode && (
+                <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-200 text-[10px] font-bold uppercase">
+                  Launch Mode
+                </span>
+              )}
               {isAdmin && (
                 <span className="px-2.5 py-0.5 rounded-full bg-violet-600/40 border border-violet-400/60 text-violet-100 text-[10px] font-bold uppercase">
                   Verified Admin
@@ -344,6 +396,14 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {onOpenMembership && (
+            <button
+              onClick={onOpenMembership}
+              className="flex-1 sm:flex-none min-h-[44px] justify-center px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5" /> Membership Plans
+            </button>
+          )}
           {isAdmin && onOpenAdmin && (
             <button
               onClick={onOpenAdmin}
@@ -389,6 +449,7 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
             label: `Saved (${watchlist.length + favorites.length})`,
             icon: Bookmark,
           },
+          { id: 'recordings' as const, label: 'Recordings', icon: Video },
           { id: 'security' as const, label: 'Sign-in & Security', icon: KeyRound },
           { id: 'feedback' as const, label: 'Feedback', icon: MessageSquare },
         ].map((t) => {
@@ -718,6 +779,11 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
         </div>
       )}
 
+      {/* SECTION: PERSONAL RECORDINGS LIBRARY */}
+      {section === 'recordings' && (
+        <RecordingsLibrarySection uid={firebaseUser?.uid} />
+      )}
+
       {/* SECTION: SIGN-IN & SECURITY */}
       {section === 'security' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -795,29 +861,102 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({ onOpen
             </div>
           </div>
 
-          <div className="p-5 rounded-3xl ag-glass-purple space-y-3">
-            <h2 className="text-sm font-black text-white">Email Verification &amp; Privacy</h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Passwords are managed exclusively by Firebase Authentication and are never stored inside Cloud Firestore. Your profile, preferences, watchlist, and viewing history are isolated strictly to your account.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                onClick={async () => {
-                  await firebaseUser.reload();
-                  await refreshUserState(firebaseUser);
-                  setStatusMsg({ type: 'ok', text: 'Account status refreshed.' });
-                }}
-                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
-              >
-                Refresh Status
-              </button>
-              {!firebaseUser.emailVerified && (
+          <div className="space-y-5">
+            <div className="p-5 rounded-3xl ag-glass-purple space-y-3">
+              <h2 className="text-sm font-black text-white">Privacy Notice &amp; Data Usage</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Passwords and login tokens are handled exclusively by Firebase Authentication and are never stored in Cloud Firestore.
+                PLAYBOX stores your profile details, saved watchlist, favorites, viewing progress, and active session statistics (sections visited and active time while the tab is open) to personalize recommendations and measure platform health. Guest browsing counters are aggregated without personal identifiers.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
                 <button
-                  onClick={handleResendVerification}
-                  className="px-4 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-bold cursor-pointer"
+                  onClick={async () => {
+                    await firebaseUser.reload();
+                    await refreshUserState(firebaseUser);
+                    setStatusMsg({ type: 'ok', text: 'Account status refreshed.' });
+                  }}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
                 >
-                  Send Verification Email
+                  Refresh Status
                 </button>
+                {!firebaseUser.emailVerified && (
+                  <button
+                    onClick={handleResendVerification}
+                    className="px-4 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-bold cursor-pointer"
+                  >
+                    Send Verification Email
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="p-5 rounded-3xl bg-rose-950/20 border border-rose-500/35 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-black text-rose-200">Delete Account &amp; Data</h2>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Permanently erase your PLAYBOX profile, watchlist, favorites, viewing history, session logs, and Firebase Auth account.
+                  </p>
+                </div>
+                {!deleteDialogOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteDialogOpen(true)}
+                    className="shrink-0 px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/50 text-rose-200 text-xs font-bold cursor-pointer"
+                  >
+                    Delete Account
+                  </button>
+                )}
+              </div>
+
+              {deleteDialogOpen && (
+                <form onSubmit={handleDeleteOwnAccount} className="pt-3 border-t border-rose-500/25 space-y-3">
+                  {hasPassword && (
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-rose-200">
+                        Confirm Password (if signed in earlier)
+                      </label>
+                      <input
+                        type="password"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        placeholder="Enter current password"
+                        className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-rose-500/40 text-xs text-white outline-none"
+                      />
+                    </div>
+                  )}
+                  <label className="flex items-start gap-2 text-xs text-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={deleteAcknowledge}
+                      onChange={(e) => setDeleteAcknowledge(e.target.checked)}
+                      className="mt-0.5 accent-rose-500"
+                    />
+                    <span>I understand this permanently deletes my PLAYBOX account and cannot be undone.</span>
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy || !deleteAcknowledge}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Confirm Permanent Deletion</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteDialogOpen(false);
+                        setDeleteAcknowledge(false);
+                        setDeletePassword('');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
               )}
             </div>
           </div>

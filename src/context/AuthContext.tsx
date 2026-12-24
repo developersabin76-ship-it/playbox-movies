@@ -19,6 +19,7 @@ import {
   clearUserViewingHistory,
   updateUserPreferences,
   signOutCurrentUser,
+  deleteCurrentUserAccountAndData,
 } from '../services/firebaseUserService';
 
 export type AuthModalMode = 'login' | 'register' | 'reset';
@@ -52,6 +53,7 @@ interface AuthContextValue {
   clearViewingHistory: () => Promise<void>;
   dismissRecommendation: (itemId: string) => Promise<void>;
   saveProfilePatch: (patch: Partial<AgasoUserProfile>) => Promise<void>;
+  deleteAccount: (currentPassword?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -275,6 +277,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [firebaseUser]
   );
 
+  const handleDeleteAccount = useCallback(
+    async (currentPassword?: string) => {
+      if (!firebaseUser) return;
+      await deleteCurrentUserAccountAndData(profile?.photoStoragePath, currentPassword);
+      setFirebaseUser(null);
+      setProfile(null);
+      setIsAdmin(false);
+      setWatchlist([]);
+      setFavorites([]);
+      setViewingHistory([]);
+      setIsOnboardingOpen(false);
+    },
+    [firebaseUser, profile]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -306,6 +323,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearViewingHistory: handleClearHistory,
         dismissRecommendation,
         saveProfilePatch,
+        deleteAccount: handleDeleteAccount,
       }}
     >
       {children}

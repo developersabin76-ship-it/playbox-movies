@@ -101,10 +101,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
         setIsLoading(false);
       });
     } else {
-      const safeUrl = currentVideo.includes('commondatastorage.googleapis.com/gtv-videos-bucket/sample/')
-        ? 'https://media.w3.org/2010/05/sintel/trailer.mp4'
-        : currentVideo;
-      video.src = safeUrl;
+      if (currentVideo.includes('commondatastorage.googleapis.com/gtv-videos-bucket/sample/')) {
+        setHasError(true);
+        setIsLoading(false);
+        return;
+      }
+      video.src = currentVideo;
       video.load();
       video.play().then(() => {
         setIsPlaying(true);
@@ -161,7 +163,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
     }
   };
 
-  const umusobanuzi = (item as any).umusobanuzi || (item as any).director || 'Agasobanuye';
+  const umusobanuzi = (item as any).umusobanuzi || (item as any).director || '';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 backdrop-blur-2xl p-2 sm:p-6 overflow-hidden">
@@ -242,9 +244,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
                 <Play className="w-8 h-8 text-cyan-400 fill-cyan-400 ml-1 animate-pulse" />
               </div>
               <h3 className="text-lg font-black text-white mb-1">{currentTitle}</h3>
-              <p className="text-xs text-cyan-300 font-bold mb-4">Agasobanuye Video Player (HD)</p>
+              <p className="text-xs text-cyan-300 font-bold mb-4">Video unavailable right now</p>
               <p className="text-xs text-slate-400 max-w-md mb-6 leading-relaxed">
-                Stream source: <span className="font-mono text-cyan-400 break-all">{currentVideo}</span>
+                This stream could not be loaded. Please try again in a moment.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -255,15 +257,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({ item, episod
                   className="px-5 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-xs hover:bg-cyan-300 transition-transform flex items-center gap-2 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" /> Retry Stream
-                </button>
-                <button
-                  onClick={() => {
-                    setCustomStreamUrl('https://media.w3.org/2010/05/sintel/trailer.mp4');
-                    setHasError(false);
-                  }}
-                  className="px-5 py-2.5 rounded-xl bg-slate-800 text-cyan-300 font-bold text-xs hover:bg-slate-700 transition-transform flex items-center gap-2 border border-slate-700 cursor-pointer"
-                >
-                  <Play className="w-4 h-4 fill-cyan-400" /> Play HD Backup Stream
                 </button>
               </div>
             </div>

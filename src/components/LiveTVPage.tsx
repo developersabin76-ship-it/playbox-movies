@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { PlayBoxLoader } from './PlayBoxLoader';
 import {
   Tv,
@@ -18,6 +18,9 @@ import { TVChannelItem } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { HLSPlayer } from './HLSPlayer';
 import { fetchIptvOrgChannels } from '../services/iptvService';
+import { useAuth } from '../context/AuthContext';
+import { useMediaRecorder } from '../hooks/useMediaRecorder';
+import { MediaActionsMenu } from './MediaActionsMenu';
 
 interface LiveTVPageProps {
   channels: TVChannelItem[];
@@ -31,6 +34,10 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
   channels = EMPTY_TV_CHANNELS,
   initialChannelId,
 }) => {
+  const { firebaseUser } = useAuth();
+  const tvVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const recorder = useMediaRecorder();
+
   const [iptvChannels, setIptvChannels] = useState<TVChannelItem[]>([]);
   const [isLoadingIptv, setIsLoadingIptv] = useState<boolean>(true);
   const [iptvError, setIptvError] = useState<string | null>(null);
@@ -99,8 +106,8 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
           ) || res.channels[0];
         setSelectedChannelId(rwFirst.id);
       }
-    } catch (err: any) {
-      setIptvError(err?.message || 'Unable to load public IPTV channel list');
+    } catch {
+      setIptvError('Unable to refresh live channels right now');
     } finally {
       setIsLoadingIptv(false);
     }
@@ -237,19 +244,19 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 <Tv className="w-4 h-4 text-cyan-400" />
               </div>
               <h1 className="text-lg sm:text-2xl font-black text-white tracking-wide break-words">
-                LIVE TV &amp; IPTV
+                LIVE TV
               </h1>
               <span className="text-xs font-mono font-bold text-cyan-300 tabular-nums">
-                {allChannels.length.toLocaleString()} HTTPS
+                {allChannels.length.toLocaleString()} channels
               </span>
               {isLoadingIptv && (
                 <span className="text-xs text-cyan-400 flex items-center gap-1">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing...
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Updating...
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-400">
-              Live HTTPS-verified streams joined from iptv-org (channels, streams & logos) + Rwandan national broadcasts
+              Watch live Rwandan and international television channels
             </p>
           </div>
 
@@ -283,7 +290,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
               disabled={isLoadingIptv}
               aria-label="Refresh channels"
               className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[#061022] border border-cyan-900/50 hover:border-cyan-400 text-cyan-300 transition-colors cursor-pointer disabled:opacity-50"
-              title="Refresh iptv-org channels"
+              title="Refresh channels"
             >
               <RefreshCw className={`w-4 h-4 ${isLoadingIptv ? 'animate-spin' : ''}`} />
             </button>
@@ -386,6 +393,9 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 poster={activeChannel.logo || activeChannel.logoUrl}
                 autoPlay={!isMobileViewport}
                 onErrorChange={(err) => setStreamPlaybackError(err)}
+                onVideoElement={(el) => {
+                  tvVideoElRef.current = el;
+                }}
               />
             ) : (
               <VideoPlayer
@@ -395,6 +405,10 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 subtitle={`Live Broadcast · ${activeChannel.country}`}
                 poster={activeChannel.logo || activeChannel.logoUrl}
                 autoPlay={!isMobileViewport}
+                adCategory="tv"
+                onVideoElement={(el) => {
+                  tvVideoElRef.current = el;
+                }}
               />
             )}
 
@@ -469,6 +483,29 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                   <span className="hidden sm:inline">Official Portal</span>
                 </a>
               )}
+
+              {/* Discreet recording & options menu outside the video frame */}
+              <MediaActionsMenu
+                canRecord
+                recordLabel="Record Live TV"
+                downloadUnavailableReason="Live TV broadcasts cannot be downloaded as a file. Use Record Live TV when supported by the broadcast."
+                recorderState={recorder.state}
+                elapsedSeconds={recorder.elapsedSeconds}
+                recorderError={recorder.errorMessage}
+                onStartRecord={() =>
+                  recorder.startRecording({
+                    element: tvVideoElRef.current,
+                    title: activeChannel.name,
+                    sourceName: activeChannel.country || activeChannel.name,
+                    mediaType: 'tv-video',
+                    uid: firebaseUser?.uid,
+                  })
+                }
+                onPauseRecord={recorder.pauseRecording}
+                onResumeRecord={recorder.resumeRecording}
+                onStopRecord={recorder.stopRecording}
+                onResetNotice={recorder.resetNotice}
+              />
             </div>
           </div>
 

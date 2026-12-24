@@ -218,25 +218,65 @@ export async function handleTmdbTvDetails(req: Request, res: Response) {
   }
 }
 
-// 9b. Server-Side Embeddable YouTube Trailer Resolver
+// 9b. Server-Side Strictly Matched Embeddable YouTube Trailer Resolver
 interface TrailerCandidate {
   videoId: string;
   name: string;
   source: "tmdb" | "youtube_search";
   official?: boolean;
   type?: string;
+  tmdbId?: string;
 }
 
 const trailerResolveCache = new Map<string, { data: any; timestamp: number }>();
 const TRAILER_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const NEGATIVE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes for confirmed unavailable
+
+function normalizeForMatch(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function significantTokens(input: string): string[] {
+  const stop = new Set([
+    "the", "a", "an", "of", "and", "in", "to", "for", "on", "at", "by", "with",
+    "official", "trailer", "teaser", "hd", "4k", "full", "movie", "film", "clip",
+    "new", "first", "look", "final", "international", "netflix", "prime", "video",
+  ]);
+  return normalizeForMatch(input)
+    .split(" ")
+    .filter((w) => w.length >= 2 && !stop.has(w));
+}
+
+function titleMatchesStrictly(candidateTitle: string | undefined, expectedTitle: string): boolean {
+  if (!candidateTitle || !expectedTitle) return false;
+  if (/\b(reaction|review|explained|ending explained|parody|spoof|gameplay|walkthrough|soundtrack|ost|theme song|fan made|concept trailer|ai trailer)\b/i.test(candidateTitle)) {
+    return false;
+  }
+  const cNorm = normalizeForMatch(candidateTitle);
+  const eNorm = normalizeForMatch(expectedTitle);
+  if (!cNorm || !eNorm) return false;
+  if (cNorm.includes(eNorm)) return true;
+
+  const expectedTokens = significantTokens(expectedTitle);
+  if (expectedTokens.length === 0) return false;
+  const candSet = new Set(cNorm.split(" "));
+  const hits = expectedTokens.filter((t) => candSet.has(t));
+  if (expectedTokens.length === 1) return hits.length === 1;
+  return hits.length / expectedTokens.length >= 0.75 && hits.length >= Math.min(2, expectedTokens.length);
+}
 
 async function isYouTubeEmbeddable(videoId: string): Promise<{ ok: boolean; title?: string }> {
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return { ok: false };
   try {
     const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(
       `https://www.youtube.com/watch?v=${videoId}`
     )}&format=json`;
     const resp = await axios.get(url, {
-      timeout: 4000,
+      timeout: 4500,
       validateStatus: () => true,
     });
     if (resp.status === 200 && resp.data?.html) {
@@ -248,7 +288,7 @@ async function isYouTubeEmbeddable(videoId: string): Promise<{ ok: boolean; titl
   }
 }
 
-function rankTmdbVideos(videos: any[]): TrailerCandidate[] {
+function rankTmdbVideos(videos: any[], tmdbId?: string): TrailerCandidate[] {
   const yt = (videos || []).filter(
     (v) => v && v.site === "YouTube" && typeof v.key === "string" && /^[a-zA-Z0-9_-]{11}$/.test(v.key)
   );
@@ -258,12 +298,12 @@ function rankTmdbVideos(videos: any[]): TrailerCandidate[] {
     const n = String(v.name || "").toLowerCase();
     if (t === "trailer") s += 100;
     else if (t === "teaser") s += 60;
-    else if (t === "clip") s += 30;
-    else if (t === "featurette") s += 20;
-    if (v.official) s += 40;
-    if (n.includes("official trailer")) s += 25;
-    else if (n.includes("trailer")) s += 10;
-    if (n.includes("hindi") || n.includes("dubbed") || n.includes("reaction")) s -= 15;
+    else if (t === "clip") s += 25;
+    else if (t === "featurette") s += 15;
+    if (v.official) s += 45;
+    if (n.includes("official trailer")) s += 30;
+    else if (n.includes("trailer")) s += 12;
+    if (n.includes("hindi") || n.includes("dubbed") || n.includes("reaction")) s -= 20;
     return s;
   };
   yt.sort((a, b) => score(b) - score(a));
@@ -278,6 +318,7 @@ function rankTmdbVideos(videos: any[]): TrailerCandidate[] {
       source: "tmdb",
       official: Boolean(v.official),
       type: v.type || "Trailer",
+      tmdbId,
     });
   }
   return out;
@@ -303,7 +344,7 @@ async function searchYouTubeTrailerIds(query: string): Promise<string[]> {
       if (idMatch && idMatch[1] && !seen.has(idMatch[1])) {
         seen.add(idMatch[1]);
         ids.push(idMatch[1]);
-        if (ids.length >= 10) break;
+        if (ids.length >= 12) break;
       }
     }
     return ids;
@@ -316,92 +357,143 @@ async function searchYouTubeTrailerIds(query: string): Promise<string[]> {
 export async function handleResolveTrailer(req: Request, res: Response) {
   const rawTitle = String(req.query.title || "").trim();
   const rawYear = String(req.query.year || "").trim();
-  const rawTmdbId = String(req.query.tmdbId || "").trim();
+  const rawTmdbId = String(req.query.tmdbId || "").trim().replace(/^(?:mov_tmdb_|ser_tmdb_|tmdb_)/i, "");
   const rawType = String(req.query.mediaType || "movie").toLowerCase() === "tv" ? "tv" : "movie";
   const seedKey = String(req.query.seedKey || "").trim();
 
-  if (!rawTitle && !rawTmdbId && !/^[a-zA-Z0-9_-]{11}$/.test(seedKey)) {
+  const hasValidTmdbId = /^\d+$/.test(rawTmdbId);
+  if (!rawTitle && !hasValidTmdbId && !/^[a-zA-Z0-9_-]{11}$/.test(seedKey)) {
     return res.status(400).json({ found: false, candidates: [], error: "Missing title or tmdbId" });
   }
 
-  const cacheKey = `${rawType}|${rawTmdbId}|${rawTitle.toLowerCase()}|${rawYear}|${seedKey}`;
+  // Strictly key cache by exact TMDB ID when available so two titles can NEVER collide
+  const cacheKey = hasValidTmdbId
+    ? `tmdb:${rawType}:${rawTmdbId}`
+    : `title:${rawType}:${normalizeForMatch(rawTitle)}:${/^\d{4}$/.test(rawYear) ? rawYear : ""}`;
+
   const cached = trailerResolveCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < TRAILER_CACHE_TTL_MS) {
-    return res.json(cached.data);
+  if (cached) {
+    const ttl = cached.data?.found ? TRAILER_CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS;
+    if (Date.now() - cached.timestamp < ttl) {
+      return res.json(cached.data);
+    }
   }
 
   const verifiedCandidates: TrailerCandidate[] = [];
   const triedIds = new Set<string>();
+  let authoritativeTitle = rawTitle;
 
-  const tryVerifyAndAdd = async (cand: TrailerCandidate) => {
+  const tryVerifyAndAdd = async (cand: TrailerCandidate, requireTitleMatch: boolean) => {
     if (triedIds.has(cand.videoId) || verifiedCandidates.length >= 4) return;
     triedIds.add(cand.videoId);
     const check = await isYouTubeEmbeddable(cand.videoId);
-    if (check.ok) {
-      verifiedCandidates.push({
-        ...cand,
-        name: cand.name && cand.name !== "Official Trailer" ? cand.name : check.title || "Official Trailer",
-      });
+    if (!check.ok) return;
+    if (requireTitleMatch && authoritativeTitle) {
+      if (!titleMatchesStrictly(check.title, authoritativeTitle)) {
+        return;
+      }
+      // For YouTube search fallback, require trailer/teaser keyword in title
+      if (cand.source === "youtube_search" && check.title && !/\b(trailer|teaser|official|preview)\b/i.test(check.title)) {
+        return;
+      }
     }
+    verifiedCandidates.push({
+      ...cand,
+      name: cand.name && cand.name !== "Official Trailer" ? cand.name : check.title || "Official Trailer",
+    });
   };
 
-  // 1. Try seed key first if provided
-  if (/^[a-zA-Z0-9_-]{11}$/.test(seedKey)) {
-    await tryVerifyAndAdd({ videoId: seedKey, name: "Official Trailer", source: "tmdb", official: true, type: "Trailer" });
-  }
-
-  // 2. Try TMDB videos endpoint (using provided tmdbId or searching TMDB by title)
-  let tmdbIdToUse = /^\d+$/.test(rawTmdbId) ? rawTmdbId : "";
-  if (!tmdbIdToUse && rawTitle) {
+  // 1. Resolve exact TMDB ID ONLY (never blind-pick searchData.results[0])
+  let tmdbIdToUse = hasValidTmdbId ? rawTmdbId : "";
+  if (hasValidTmdbId) {
+    try {
+      const detail = await fetchFromTmdb(`/${rawType}/${rawTmdbId}`, {
+        append_to_response: "videos",
+        include_video_language: "en,null",
+      });
+      if (detail?.title || detail?.name) {
+        authoritativeTitle = String(detail.title || detail.name).trim();
+      }
+      let ranked = rankTmdbVideos(detail?.videos?.results || [], rawTmdbId);
+      if (ranked.length === 0) {
+        const allVidData = await fetchFromTmdb(`/${rawType}/${rawTmdbId}/videos`, {});
+        ranked = rankTmdbVideos(allVidData?.results || [], rawTmdbId);
+      }
+      // Trust TMDB videos returned directly for this exact numeric TMDB ID
+      for (const cand of ranked.slice(0, 6)) {
+        if (verifiedCandidates.length >= 4) break;
+        await tryVerifyAndAdd(cand, false);
+      }
+    } catch {
+      // Exact TMDB lookup failed; fall through only to strictly title-matched checks
+    }
+  } else if (rawTitle) {
     try {
       const searchData = await fetchFromTmdb(rawType === "tv" ? "/search/tv" : "/search/movie", {
         query: rawTitle,
         include_adult: false,
         page: 1,
+        ...(/^\d{4}$/.test(rawYear)
+          ? rawType === "tv"
+            ? { first_air_date_year: rawYear }
+            : { primary_release_year: rawYear }
+          : {}),
       });
-      const firstResult = searchData?.results?.[0];
-      if (firstResult?.id) {
-        tmdbIdToUse = String(firstResult.id);
+      const expectedNorm = normalizeForMatch(rawTitle);
+      const exactMatch = (searchData?.results || []).find((r: any) => {
+        const rTitle = normalizeForMatch(String(r?.title || r?.name || ""));
+        const rOrig = normalizeForMatch(String(r?.original_title || r?.original_name || ""));
+        const yearStr = String(r?.release_date || r?.first_air_date || "").slice(0, 4);
+        const yearOk = !/^\d{4}$/.test(rawYear) || !yearStr || Math.abs(Number(yearStr) - Number(rawYear)) <= 1;
+        return yearOk && (rTitle === expectedNorm || rOrig === expectedNorm);
+      });
+      if (exactMatch?.id) {
+        tmdbIdToUse = String(exactMatch.id);
+        authoritativeTitle = String(exactMatch.title || exactMatch.name || rawTitle).trim();
+        let vidData = await fetchFromTmdb(`/${rawType}/${tmdbIdToUse}/videos`, {
+          include_video_language: "en,null",
+        });
+        let ranked = rankTmdbVideos(vidData?.results || [], tmdbIdToUse);
+        if (ranked.length === 0) {
+          vidData = await fetchFromTmdb(`/${rawType}/${tmdbIdToUse}/videos`, {});
+          ranked = rankTmdbVideos(vidData?.results || [], tmdbIdToUse);
+        }
+        for (const cand of ranked.slice(0, 6)) {
+          if (verifiedCandidates.length >= 4) break;
+          await tryVerifyAndAdd(cand, false);
+        }
       }
     } catch {
-      // continue to YouTube search fallback
+      // ignore and verify seedKey/YouTube strictly below
     }
   }
 
-  if (tmdbIdToUse && verifiedCandidates.length < 4) {
-    try {
-      const vidData = await fetchFromTmdb(`/${rawType}/${tmdbIdToUse}/videos`, {
-        include_video_language: "en,null",
-      });
-      let ranked = rankTmdbVideos(vidData?.results || []);
-      // If nothing returned for en/null, fetch all languages
-      if (ranked.length === 0) {
-        const allVidData = await fetchFromTmdb(`/${rawType}/${tmdbIdToUse}/videos`, {});
-        ranked = rankTmdbVideos(allVidData?.results || []);
-      }
-      for (const cand of ranked.slice(0, 6)) {
-        if (verifiedCandidates.length >= 4) break;
-        await tryVerifyAndAdd(cand);
-      }
-    } catch {
-      // continue to YouTube search fallback
-    }
+  // 2. If TMDB had no embeddable video for this exact ID, validate seedKey strictly against title
+  if (verifiedCandidates.length === 0 && /^[a-zA-Z0-9_-]{11}$/.test(seedKey)) {
+    await tryVerifyAndAdd(
+      { videoId: seedKey, name: "Official Trailer", source: "tmdb", official: true, type: "Trailer", tmdbId: tmdbIdToUse || undefined },
+      Boolean(authoritativeTitle)
+    );
   }
 
-  // 3. Fallback: live YouTube trailer search + oEmbed embeddability verification
-  if (verifiedCandidates.length < 2 && rawTitle) {
-    const queryParts = [rawTitle];
+  // 3. Final fallback: live YouTube search WITH strict oEmbed movie-title verification
+  if (verifiedCandidates.length === 0 && authoritativeTitle) {
+    const queryParts = [authoritativeTitle];
     if (/^\d{4}$/.test(rawYear)) queryParts.push(rawYear);
     queryParts.push(rawType === "tv" ? "official series trailer" : "official trailer");
     const ytIds = await searchYouTubeTrailerIds(queryParts.join(" "));
     for (const id of ytIds) {
-      if (verifiedCandidates.length >= 4) break;
-      await tryVerifyAndAdd({
-        videoId: id,
-        name: "Official Trailer",
-        source: "youtube_search",
-        type: "Trailer",
-      });
+      if (verifiedCandidates.length >= 3) break;
+      await tryVerifyAndAdd(
+        {
+          videoId: id,
+          name: "Official Trailer",
+          source: "youtube_search",
+          type: "Trailer",
+          tmdbId: tmdbIdToUse || undefined,
+        },
+        true
+      );
     }
   }
 
@@ -409,13 +501,13 @@ export async function handleResolveTrailer(req: Request, res: Response) {
     found: verifiedCandidates.length > 0,
     primary: verifiedCandidates[0] || null,
     candidates: verifiedCandidates,
-    title: rawTitle,
+    tmdbId: tmdbIdToUse || null,
+    title: authoritativeTitle || rawTitle,
     year: rawYear,
+    message: verifiedCandidates.length > 0 ? undefined : "Trailer unavailable",
   };
 
-  if (payload.found) {
-    trailerResolveCache.set(cacheKey, { data: payload, timestamp: Date.now() });
-  }
+  trailerResolveCache.set(cacheKey, { data: payload, timestamp: Date.now() });
   return res.json(payload);
 }
 

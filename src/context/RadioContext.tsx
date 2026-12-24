@@ -20,6 +20,7 @@ interface RadioContextValue {
   setVolume: (vol: number) => void;
   toggleMute: () => void;
   clearError: () => void;
+  getAudioElement: () => HTMLAudioElement | null;
 }
 
 const RadioContext = createContext<RadioContextValue | null>(null);
@@ -135,6 +136,7 @@ export const RadioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const clearError = useCallback(() => setStreamError(null), []);
+  const getAudioElement = useCallback(() => audioRef.current, []);
 
   return (
     <RadioContext.Provider
@@ -154,6 +156,7 @@ export const RadioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setVolume,
         toggleMute,
         clearError,
+        getAudioElement,
       }}
     >
       {/* Single global audio element prevents multiple radio streams playing simultaneously */}

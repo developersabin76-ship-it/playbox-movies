@@ -2,6 +2,7 @@ import {
   db,
   collection,
   doc,
+  getDoc,
   getDocs,
   setDoc,
   deleteDoc,
@@ -33,107 +34,171 @@ const CHANNELS_COLLECTION = 'channels';
 
 export interface UploadMoviePayload {
   id: string;
+  slug?: string;
   title: string;
   videoUrl: string;
+  lowVideoUrl?: string;
+  midVideoUrl?: string;
+  hdVideoUrl?: string;
   posterUrl?: string;
   logoUrl?: string;
   backdropUrl?: string;
+  trailerUrl?: string;
   umusobanuzi?: string;
   type?: string;
   type_category?: string;
   genres?: string[];
+  language?: string;
+  country?: string;
   description?: string;
   streamType?: string;
   isLive?: boolean;
   isEnabled?: boolean;
   isVerified?: boolean;
   isHeroFeatured?: boolean;
+  isFeatured?: boolean;
+  isPopular?: boolean;
+  isTrending?: boolean;
+  isNew?: boolean;
+  downloadEnabled?: boolean;
   rating?: number;
+  ageRating?: string;
   year?: number;
   quality?: string;
   duration?: string;
+  status?: 'PUBLISHED' | 'DRAFT' | 'UNPUBLISHED';
+  access?: 'FREE' | 'PREMIUM';
+  source?: 'tmdb' | 'manual';
+  tmdbId?: number;
+  posterStoragePath?: string;
+  backdropStoragePath?: string;
   createdAt?: string;
   updatedAt?: string;
 }
 
+export interface SaveMovieResult {
+  ok: boolean;
+  persistedToFirestore: boolean;
+  id: string;
+  error?: string;
+}
+
 /**
- * Saves or updates a movie document in Firebase Firestore.
+ * Looks up an existing movie in canonical Firestore 'movies' collection by TMDB ID.
  */
-export async function saveMovieToFirestore(payload: UploadMoviePayload): Promise<boolean> {
+export async function findMovieByTmdbId(tmdbId: number): Promise<UploadMoviePayload | null> {
+  if (!tmdbId || !Number.isFinite(tmdbId)) return null;
+  try {
+    const directRef = doc(db, MOVIES_COLLECTION, `mov_tmdb_${tmdbId}`);
+    const directSnap = await getDoc(directRef);
+    if (directSnap.exists()) {
+      return { id: directSnap.id, ...(directSnap.data() as any) } as UploadMoviePayload;
+    }
+    const q = query(collection(db, MOVIES_COLLECTION), where('tmdbId', '==', tmdbId), limit(1));
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const d = snap.docs[0];
+      return { id: d.id, ...(d.data() as any) } as UploadMoviePayload;
+    }
+    return null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `${MOVIES_COLLECTION}/tmdb_${tmdbId}`);
+    return null;
+  }
+}
+
+/**
+ * Saves or updates a movie document in canonical Firebase Firestore 'movies' collection.
+ * Always reports whether the Firestore write actually succeeded (no silent fake success).
+ */
+export async function saveMovieToFirestoreDetailed(
+  payload: UploadMoviePayload,
+  isCreate: boolean = false
+): Promise<SaveMovieResult> {
+  const now = new Date().toISOString();
+  const status = payload.status || (payload.isEnabled === false ? 'UNPUBLISHED' : 'PUBLISHED');
+  const isEnabled = payload.isEnabled !== undefined ? payload.isEnabled : status === 'PUBLISHED';
+
+  const cleanPayload: Record<string, any> = {
+    ...payload,
+    updatedAt: now,
+    isLive: payload.isLive ?? false,
+    isEnabled,
+    status,
+    isVerified: payload.isVerified ?? true,
+    rating: payload.rating ?? 9.2,
+    year: payload.year ?? new Date().getFullYear(),
+    quality: payload.quality || '1080p FHD',
+    duration: payload.duration || '01:45:00',
+    type: payload.type || 'movie',
+    type_category: payload.type_category || 'Action',
+    source: payload.source || (payload.id.startsWith('mov_tmdb_') || payload.tmdbId ? 'tmdb' : 'manual'),
+  };
+
+  if (isCreate) {
+    cleanPayload.createdAt = payload.createdAt || now;
+  } else {
+    // Preserve server-side createdAt if document already exists
+    try {
+      const existingSnap = await getDoc(doc(db, MOVIES_COLLECTION, payload.id));
+      if (!existingSnap.exists()) {
+        cleanPayload.createdAt = payload.createdAt || now;
+      } else {
+        delete cleanPayload.createdAt;
+      }
+    } catch {
+      delete cleanPayload.createdAt;
+    }
+  }
+
+  Object.keys(cleanPayload).forEach((k) => {
+    if (cleanPayload[k] === undefined) delete cleanPayload[k];
+  });
+
+  const contentItemPayload: ContentItem = {
+    id: payload.id,
+    title: payload.title,
+    type: 'movie',
+    mediaType: 'video',
+    country: payload.country || 'Rwanda',
+    countryCode: 'RW',
+    category: payload.type_category || 'Agasobanuye',
+    language: payload.language || 'Kinyarwanda',
+    poster: payload.posterUrl || payload.logoUrl || NO_POSTER_PLACEHOLDER,
+    logo: payload.logoUrl || payload.posterUrl,
+    description: payload.description || `${payload.title} - Agasobanuye translated by ${payload.umusobanuzi || 'Top Umusobanuzi'}`,
+    streamUrl: payload.videoUrl,
+    streamType: 'video',
+    isLive: false,
+    isEnabled,
+    isVerified: cleanPayload.isVerified,
+    year: cleanPayload.year,
+    rating: cleanPayload.rating,
+    createdAt: payload.createdAt || now,
+    updatedAt: now
+  };
+
   try {
     const movieDocRef = doc(db, MOVIES_COLLECTION, payload.id);
-    const cleanPayload = {
-      ...payload,
-      updatedAt: new Date().toISOString(),
-      createdAt: payload.createdAt || new Date().toISOString(),
-      isLive: false,
-      isEnabled: true,
-      isVerified: true,
-      rating: payload.rating || 9.2,
-      year: payload.year || new Date().getFullYear(),
-      quality: payload.quality || '1080p FHD',
-      duration: payload.duration || '01:45:00',
-      type: payload.type || 'movie',
-      type_category: payload.type_category || 'Action'
-    };
-
-    // Save to Firestore
     await setDoc(movieDocRef, cleanPayload, { merge: true });
-
-    // Also mirror to contentStorage for seamless offline/immediate state
-    const contentItemPayload: ContentItem = {
-      id: payload.id,
-      title: payload.title,
-      type: 'movie',
-      mediaType: 'video',
-      country: 'Rwanda',
-      countryCode: 'RW',
-      category: payload.type_category || 'Agasobanuye',
-      language: 'Kinyarwanda',
-      poster: payload.posterUrl || payload.logoUrl || NO_POSTER_PLACEHOLDER,
-      logo: payload.logoUrl || payload.posterUrl,
-      description: payload.description || `${payload.title} - Agasobanuye translated by ${payload.umusobanuzi || 'Top Umusobanuzi'}`,
-      streamUrl: payload.videoUrl,
-      streamType: 'video',
-      isLive: false,
-      isEnabled: true,
-      isVerified: true,
-      year: payload.year || new Date().getFullYear(),
-      rating: payload.rating || 9.2,
-      createdAt: cleanPayload.createdAt,
-      updatedAt: cleanPayload.updatedAt
-    };
     addContentItem(contentItemPayload);
-
-    return true;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${MOVIES_COLLECTION}/${payload.id}`);
-    // Fallback: save to local storage
-    const contentItemPayload: ContentItem = {
-      id: payload.id,
-      title: payload.title,
-      type: 'movie',
-      mediaType: 'video',
-      country: 'Rwanda',
-      countryCode: 'RW',
-      category: payload.type_category || 'Agasobanuye',
-      language: 'Kinyarwanda',
-      poster: payload.posterUrl || payload.logoUrl || NO_POSTER_PLACEHOLDER,
-      logo: payload.logoUrl || payload.posterUrl,
-      description: payload.description || `${payload.title} - Agasobanuye`,
-      streamUrl: payload.videoUrl,
-      streamType: 'video',
-      isLive: false,
-      isEnabled: true,
-      isVerified: true,
-      year: payload.year || new Date().getFullYear(),
-      rating: payload.rating || 9.2,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
+    return { ok: true, persistedToFirestore: true, id: payload.id };
+  } catch (error: any) {
+    const errInfo = handleFirestoreError(error, OperationType.WRITE, `${MOVIES_COLLECTION}/${payload.id}`);
+    // Cache locally only as offline cache, NEVER claim Firestore succeeded
     addContentItem(contentItemPayload);
-    return true;
+    return {
+      ok: false,
+      persistedToFirestore: false,
+      id: payload.id,
+      error: errInfo.error || 'Failed to save movie to Firestore.',
+    };
   }
+}
+
+export async function saveMovieToFirestore(payload: UploadMoviePayload): Promise<boolean> {
+  const result = await saveMovieToFirestoreDetailed(payload);
+  return result.persistedToFirestore;
 }
 
 const DEFAULT_MOVIES_LIMIT = 50;
@@ -328,6 +393,51 @@ export function subscribeToFirestoreMovies(
 }
 
 /**
+ * Subscribes strictly to canonical published/enabled movies in Firestore (`movies`).
+ * Does NOT inject mock/localStorage items so callers always know what is genuinely saved in PLAYBOX.
+ */
+export function subscribePublishedFirestoreMovies(
+  onUpdate: (movies: Array<UploadMoviePayload & { id: string }>) => void,
+  onError?: (err: Error) => void,
+  maxItems: number = 100
+): () => void {
+  try {
+    const safeLimit = Math.max(1, Math.min(maxItems, 100));
+    const q = query(
+      collection(db, MOVIES_COLLECTION),
+      where('isEnabled', '==', true),
+      limit(safeLimit)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const docs: Array<UploadMoviePayload & { id: string }> = [];
+        snapshot.forEach((docSnap) => {
+          const raw = docSnap.data() as UploadMoviePayload;
+          if (raw.status === 'UNPUBLISHED' || raw.status === 'DRAFT') return;
+          docs.push({
+            ...raw,
+            id: docSnap.id,
+          });
+        });
+        docs.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+        onUpdate(docs);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, MOVIES_COLLECTION);
+        onError?.(error instanceof Error ? error : new Error('Unable to read Firestore movies.'));
+        onUpdate([]);
+      }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, MOVIES_COLLECTION);
+    onError?.(error instanceof Error ? error : new Error('Unable to initialize Firestore listener.'));
+    onUpdate([]);
+    return () => {};
+  }
+}
+
+/**
  * Deletes a movie from Firestore and local cache.
  */
 export async function deleteMovieFromFirestore(id: string): Promise<boolean> {
@@ -338,8 +448,7 @@ export async function deleteMovieFromFirestore(id: string): Promise<boolean> {
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${MOVIES_COLLECTION}/${id}`);
-    deleteContentItem(id);
-    return true;
+    return false;
   }
 }
 

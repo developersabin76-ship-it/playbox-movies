@@ -18,7 +18,9 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { VideoQuality } from '../types';
-import { getInSiteTrailerStream } from '../utils/trailerUtils';
+import { getInSiteTrailerStream, isPoisonedFallbackVideoUrl } from '../utils/trailerUtils';
+import { VideoAdOverlay } from './VideoAdOverlay';
+import { VideoAdCategory } from '../services/videoAdsService';
 
 interface VideoPlayerProps {
   streamUrl: string;
@@ -36,6 +38,8 @@ interface VideoPlayerProps {
   onPrevEpisode?: () => void;
   hasNextEpisode?: boolean;
   hasPrevEpisode?: boolean;
+  adCategory?: VideoAdCategory;
+  onVideoElement?: (el: HTMLVideoElement | null) => void;
 }
 
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
@@ -53,7 +57,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   onNextEpisode,
   onPrevEpisode,
   hasNextEpisode,
-  hasPrevEpisode
+  hasPrevEpisode,
+  adCategory = 'movie',
+  onVideoElement
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -71,24 +77,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [selectedSpeed, setSelectedSpeed] = useState<number>(1);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
-  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
-  const BACKUP_HD_STREAM = 'https://media.w3.org/2010/05/sintel/trailer.mp4';
-
-  // Reset fallback when streamUrl changes
+  // Reset error state when streamUrl changes
   useEffect(() => {
-    setFallbackUrl(null);
     setPlayerError(null);
+    setRetryCount(0);
   }, [streamUrl]);
 
-  // Active stream source determined by chosen quality
+  // Active stream source determined by chosen quality (never substitutes unrelated sample videos)
   const activeSourceUrl = React.useMemo(() => {
-    if (fallbackUrl) return fallbackUrl;
-    if (selectedQuality === 'LOW' && lowUrl) return lowUrl;
-    if (selectedQuality === 'MID' && midUrl) return midUrl;
-    if (selectedQuality === 'HD' && hdUrl) return hdUrl;
-    return streamUrl || BACKUP_HD_STREAM;
-  }, [fallbackUrl, selectedQuality, streamUrl, lowUrl, midUrl, hdUrl]);
+    let raw = streamUrl || '';
+    if (selectedQuality === 'LOW' && lowUrl) raw = lowUrl;
+    else if (selectedQuality === 'MID' && midUrl) raw = midUrl;
+    else if (selectedQuality === 'HD' && hdUrl) raw = hdUrl;
+    const trimmed = raw.trim();
+    if (!trimmed || isPoisonedFallbackVideoUrl(trimmed)) return '';
+    return trimmed;
+  }, [selectedQuality, streamUrl, lowUrl, midUrl, hdUrl]);
 
   const isEmbedSource = React.useMemo(() => {
     if (!activeSourceUrl) return false;
@@ -106,6 +112,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return getInSiteTrailerStream(activeSourceUrl).src;
   }, [isEmbedSource, activeSourceUrl]);
 
+  // Expose underlying HTML5 video element for optional recording features
+  useEffect(() => {
+    onVideoElement?.(videoRef.current);
+    return () => {
+      onVideoElement?.(null);
+    };
+  }, [onVideoElement, activeSourceUrl, isEmbedSource]);
+
   // Initialize HLS or Native Player
   useEffect(() => {
     if (isEmbedSource) {
@@ -115,7 +129,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
 
     const video = videoRef.current;
-    if (!video || !activeSourceUrl) return;
+    if (!activeSourceUrl) {
+      setIsLoading(false);
+      setPlayerError('Video unavailable for this title right now.');
+      return;
+    }
+    if (!video) return;
 
     let hls: Hls | null = null;
     setIsLoading(true);
@@ -161,12 +180,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       });
     } else {
       // Direct MP4 or native HLS (e.g. Safari)
-      const trimmed = activeSourceUrl.trim();
-      const safeSrc =
-        !trimmed || trimmed.includes('commondatastorage.googleapis.com/gtv-videos-bucket/sample/')
-          ? BACKUP_HD_STREAM
-          : trimmed;
-      video.src = safeSrc;
+      video.src = activeSourceUrl;
       if (initialTime > 0) video.currentTime = initialTime;
       if (autoPlay) {
         video.play().catch(() => {
@@ -181,7 +195,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         hls.destroy();
       }
     };
-  }, [activeSourceUrl, autoPlay]);
+  }, [activeSourceUrl, autoPlay, retryCount, isEmbedSource]);
 
   // Video event handlers
   const handlePlayPause = () => {
@@ -193,12 +207,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         .then(() => setIsPlaying(true))
         .catch(() => {
           setIsPlaying(false);
-          if (activeSourceUrl !== BACKUP_HD_STREAM) {
-            setFallbackUrl(BACKUP_HD_STREAM);
-            setPlayerError(null);
-          } else {
-            setPlayerError('Unable to play this video source right now.');
-          }
+          setPlayerError('Unable to play this video source right now.');
         });
     } else {
       video.pause();
@@ -316,10 +325,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
         />
-        <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-950/85 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 pointer-events-none shadow">
+        <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-950/85 border border-cyan-400/40 text-cyan-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5 pointer-events-none shadow">
           <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-          IN-SITE CINEMA STREAM
+          PLAYBOX Player
         </div>
+        <VideoAdOverlay
+          category={adCategory}
+          isPlaying={true}
+          mediaKey={activeSourceUrl}
+          bottomOffsetClass="bottom-12 sm:bottom-14"
+        />
       </div>
     );
   }
@@ -345,13 +360,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         onError={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (activeSourceUrl !== BACKUP_HD_STREAM) {
-            setFallbackUrl(BACKUP_HD_STREAM);
-            setPlayerError(null);
-          } else {
-            setIsLoading(false);
-            setPlayerError('Stream connection disrupted. Tap Retry to reload.');
-          }
+          setIsLoading(false);
+          setIsPlaying(false);
+          setPlayerError('Stream unavailable right now. Please retry.');
         }}
         onEnded={onEnded}
         onClick={handlePlayPause}
@@ -360,31 +371,40 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       />
 
       {/* Loading Spinner */}
-      {isLoading && (
+      {isLoading && !playerError && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/70 pointer-events-none">
-          <PlayBoxLoader label="Buffering stream..." />
+          <PlayBoxLoader label="Loading video..." />
         </div>
       )}
 
-      {/* Error Banner */}
+      {/* Error State (never falls back to unrelated sample video) */}
       {playerError && (
-        <div className="absolute top-4 left-4 right-4 z-30 p-3 rounded-xl bg-red-950/90 border border-red-500/50 text-white flex items-center justify-between gap-3 backdrop-blur-md">
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-            <span className="text-xs font-semibold">{playerError}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setPlayerError(null);
-              setFallbackUrl(BACKUP_HD_STREAM);
-            }}
-            className="px-3 py-1 rounded-lg bg-cyan-400 text-slate-950 font-black text-xs shrink-0 cursor-pointer"
-          >
-            Play HD Stream
-          </button>
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/92 p-6 text-center gap-3 backdrop-blur-sm">
+          <AlertCircle className="w-9 h-9 text-cyan-400/80" />
+          <p className="text-sm font-bold text-white max-w-sm">{playerError}</p>
+          {activeSourceUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                setPlayerError(null);
+                setRetryCount((c) => c + 1);
+              }}
+              className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-xs cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
+
+      {/* Non-obstructing footer Video Ad Overlay */}
+      <VideoAdOverlay
+        category={adCategory}
+        isPlaying={isPlaying && !playerError && !isLoading}
+        currentTimeSeconds={currentTime}
+        mediaKey={activeSourceUrl}
+        bottomOffsetClass="bottom-16 sm:bottom-20"
+      />
 
       {/* Overlay Top Bar (Title & Back/Info) */}
       <div

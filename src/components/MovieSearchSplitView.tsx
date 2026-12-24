@@ -42,6 +42,7 @@ import {
 import { searchApiStoreMovies } from '../services/apiStoreSearchService';
 import { fetchLiveFootballMatches, FootballMatchItem } from '../services/footballService';
 import { useRadio } from '../context/RadioContext';
+import { PromoAuthBanner } from './PromoAuthBanner';
 
 interface MovieSearchSplitViewProps {
   movies: MovieItem[];
@@ -555,6 +556,7 @@ export const MovieSearchSplitView: React.FC<MovieSearchSplitViewProps> = ({
 
   return (
     <div className="relative min-h-[calc(100vh-80px)] w-full bg-[#060a12] text-slate-100 p-3 sm:p-5 lg:p-6 select-none">
+      <PromoAuthBanner variant="movies" className="max-w-[1700px] mx-auto mb-5" />
       
       {/* =========================================================================
           EXACT SPLIT LAYOUT COPY-PASTE FROM PHOTO

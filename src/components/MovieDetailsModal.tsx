@@ -83,7 +83,7 @@ export const MovieDetailsModal: React.FC<MovieDetailsModalProps> = ({
             </button>
             <div className="absolute top-4 right-16 z-20 px-2.5 py-1 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow">
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-              STREAMED IN LIONEL STREAM
+              PLAYBOX Player
             </div>
           </div>
         ) : (

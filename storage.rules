@@ -24,10 +24,23 @@ service firebase.storage {
       allow delete: if isSignedIn() && (request.auth.uid == uid || isVerifiedAdmin());
     }
 
+    function isValidAdVideoUpload() {
+      return request.resource != null &&
+        request.resource.size <= 40 * 1024 * 1024 &&
+        request.resource.contentType.matches('video/(mp4|webm)');
+    }
+
     // Content posters/logos: public read, verified admin-only write/delete (max 5 MB image)
     match /content_images/{allPaths=**} {
       allow read: if true;
       allow create, update: if isVerifiedAdmin() && isValidImageUpload();
+      allow delete: if isVerifiedAdmin();
+    }
+
+    // Full HD Header Advertisement videos: public read, verified admin-only write/delete (max 40 MB MP4/WebM)
+    match /ad_videos/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isVerifiedAdmin() && isValidAdVideoUpload();
       allow delete: if isVerifiedAdmin();
     }
 

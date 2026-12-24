@@ -2,9 +2,17 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { UserRepository, UserRecord } from '../db/userRepository';
 import { AuditRepository } from '../db/auditRepository';
+import crypto from 'crypto';
 import rateLimit from 'express-rate-limit';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'lionel-agasobanuye-super-secure-production-key-2026-rwanda';
+const JWT_SECRET =
+  process.env.JWT_SECRET && process.env.JWT_SECRET.trim().length >= 16
+    ? process.env.JWT_SECRET.trim()
+    : crypto.randomBytes(32).toString('hex');
+
+if (!process.env.JWT_SECRET) {
+  console.warn('[Auth] JWT_SECRET not set; using ephemeral session signing key for this server run.');
+}
 
 export interface AuthenticatedRequest extends Request {
   user?: UserRecord;

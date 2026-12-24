@@ -93,16 +93,22 @@ service cloud.firestore {
     function isValidMovie(data) {
       return data.keys().hasAll(['id', 'title', 'videoUrl']) &&
         data.keys().hasOnly([
-          'id', 'title', 'videoUrl', 'posterUrl', 'backdropUrl', 'logoUrl',
-          'trailerUrl', 'description', 'umusobanuzi', 'type', 'type_category',
-          'genres', 'language', 'year', 'rating', 'duration', 'quality',
-          'isFeatured', 'isTrending', 'isNew', 'isLive', 'isEnabled', 'isVerified',
-          'isHeroFeatured', 'status', 'access', 'posterStoragePath', 'streamType',
+          'id', 'title', 'slug', 'videoUrl', 'lowVideoUrl', 'midVideoUrl', 'hdVideoUrl',
+          'posterUrl', 'backdropUrl', 'logoUrl', 'trailerUrl', 'description',
+          'umusobanuzi', 'type', 'type_category', 'genres', 'language', 'country',
+          'year', 'rating', 'ageRating', 'duration', 'quality', 'downloadEnabled',
+          'isFeatured', 'isPopular', 'isTrending', 'isNew', 'isLive', 'isEnabled',
+          'isVerified', 'isHeroFeatured', 'status', 'access', 'source', 'tmdbId',
+          'posterStoragePath', 'backdropStoragePath', 'streamType',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        data.videoUrl is string && data.videoUrl.size() >= 1 && isSafeUrl(data.videoUrl) &&
+        isSafeUrl(data.videoUrl) &&
+        isOptionalString(data, 'slug', 200) &&
+        isOptionalSafeUrl(data, 'lowVideoUrl') &&
+        isOptionalSafeUrl(data, 'midVideoUrl') &&
+        isOptionalSafeUrl(data, 'hdVideoUrl') &&
         isOptionalSafeUrl(data, 'posterUrl') &&
         isOptionalSafeUrl(data, 'backdropUrl') &&
         isOptionalSafeUrl(data, 'logoUrl') &&
@@ -113,11 +119,15 @@ service cloud.firestore {
         isOptionalString(data, 'type_category', 80) &&
         isOptionalBoundedList(data, 'genres', 15) &&
         isOptionalString(data, 'language', 60) &&
+        isOptionalString(data, 'country', 80) &&
         isOptionalNumberRange(data, 'year', 1888, 2100) &&
         isOptionalNumberRange(data, 'rating', 0, 10) &&
+        isOptionalString(data, 'ageRating', 20) &&
         isOptionalString(data, 'duration', 40) &&
         isOptionalString(data, 'quality', 40) &&
+        isOptionalBool(data, 'downloadEnabled') &&
         isOptionalBool(data, 'isFeatured') &&
+        isOptionalBool(data, 'isPopular') &&
         isOptionalBool(data, 'isTrending') &&
         isOptionalBool(data, 'isNew') &&
         isOptionalBool(data, 'isLive') &&
@@ -126,7 +136,10 @@ service cloud.firestore {
         isOptionalBool(data, 'isHeroFeatured') &&
         isOptionalString(data, 'status', 30) &&
         isOptionalString(data, 'access', 20) &&
+        (!('source' in data) || data.source in ['tmdb', 'manual']) &&
+        isOptionalNumberRange(data, 'tmdbId', 1, 999999999) &&
         isOptionalString(data, 'posterStoragePath', 500) &&
+        isOptionalString(data, 'backdropStoragePath', 500) &&
         isOptionalString(data, 'streamType', 30) &&
         isOptionalString(data, 'createdAt', 64) &&
         isOptionalString(data, 'updatedAt', 64);
@@ -136,8 +149,9 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'title', 'status']) &&
         data.keys().hasOnly([
           'id', 'title', 'description', 'posterUrl', 'backdropUrl', 'genres',
-          'language', 'year', 'rating', 'isFeatured', 'isTrending', 'isNew',
-          'status', 'access', 'posterStoragePath', 'createdAt', 'updatedAt'
+          'language', 'year', 'rating', 'isFeatured', 'isPopular', 'isTrending', 'isNew',
+          'status', 'access', 'source', 'tmdbId', 'posterStoragePath', 'backdropStoragePath',
+          'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
@@ -150,10 +164,14 @@ service cloud.firestore {
         isOptionalNumberRange(data, 'year', 1888, 2100) &&
         isOptionalNumberRange(data, 'rating', 0, 10) &&
         isOptionalBool(data, 'isFeatured') &&
+        isOptionalBool(data, 'isPopular') &&
         isOptionalBool(data, 'isTrending') &&
         isOptionalBool(data, 'isNew') &&
         isOptionalString(data, 'access', 20) &&
+        (!('source' in data) || data.source in ['tmdb', 'manual']) &&
+        isOptionalNumberRange(data, 'tmdbId', 1, 999999999) &&
         isOptionalString(data, 'posterStoragePath', 500) &&
+        isOptionalString(data, 'backdropStoragePath', 500) &&
         isOptionalString(data, 'createdAt', 64) &&
         isOptionalString(data, 'updatedAt', 64);
     }
@@ -174,7 +192,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'seriesId', 'seasonId', 'episodeNumber', 'title', 'status']) &&
         data.keys().hasOnly([
           'id', 'seriesId', 'seasonId', 'seasonNumber', 'episodeNumber', 'title',
-          'description', 'videoUrl', 'thumbnailUrl', 'duration', 'status', 'access',
+          'description', 'videoUrl', 'thumbnailUrl', 'thumbnailStoragePath', 'duration', 'status', 'access',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) && isValidId(data.seriesId) && isValidId(data.seasonId) &&
@@ -185,6 +203,7 @@ service cloud.firestore {
         isOptionalString(data, 'description', 2000) &&
         isOptionalSafeUrl(data, 'videoUrl') &&
         isOptionalSafeUrl(data, 'thumbnailUrl') &&
+        isOptionalString(data, 'thumbnailStoragePath', 500) &&
         isOptionalString(data, 'duration', 40) &&
         isOptionalString(data, 'access', 20) &&
         isOptionalString(data, 'createdAt', 64) &&
@@ -194,14 +213,16 @@ service cloud.firestore {
     function isValidTVChannel(data) {
       return data.keys().hasAll(['id', 'name']) &&
         data.keys().hasOnly([
-          'id', 'name', 'logo', 'logoUrl', 'streamUrl', 'country', 'countryCode',
+          'id', 'name', 'number', 'logo', 'logoUrl', 'logoStoragePath', 'streamUrl', 'country', 'countryCode',
           'category', 'mediaType', 'streamType', 'description', 'isLive',
-          'isFeatured', 'isVerified', 'isEnabled', 'status', 'createdAt', 'updatedAt'
+          'isFeatured', 'isVerified', 'isEnabled', 'isActive', 'status', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isOptionalNumberRange(data, 'number', 0, 99999) &&
         isOptionalSafeUrl(data, 'logo') &&
         isOptionalSafeUrl(data, 'logoUrl') &&
+        isOptionalString(data, 'logoStoragePath', 500) &&
         isOptionalSafeUrl(data, 'streamUrl') &&
         isOptionalString(data, 'country', 80) &&
         isOptionalString(data, 'countryCode', 10) &&
@@ -213,6 +234,7 @@ service cloud.firestore {
         isOptionalBool(data, 'isFeatured') &&
         isOptionalBool(data, 'isVerified') &&
         isOptionalBool(data, 'isEnabled') &&
+        isOptionalBool(data, 'isActive') &&
         isOptionalString(data, 'status', 30) &&
         isOptionalString(data, 'createdAt', 64) &&
         isOptionalString(data, 'updatedAt', 64);
@@ -221,17 +243,19 @@ service cloud.firestore {
     function isValidRadioStation(data) {
       return data.keys().hasAll(['id', 'name', 'streamUrl', 'status']) &&
         data.keys().hasOnly([
-          'id', 'name', 'logo', 'streamUrl', 'country', 'frequency',
-          'category', 'isFeatured', 'status', 'createdAt', 'updatedAt'
+          'id', 'name', 'logo', 'logoStoragePath', 'streamUrl', 'country', 'frequency',
+          'category', 'description', 'isFeatured', 'status', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
         data.streamUrl is string && data.streamUrl.size() >= 1 && isSafeUrl(data.streamUrl) &&
         data.status in ['PUBLISHED', 'DRAFT'] &&
         isOptionalSafeUrl(data, 'logo') &&
+        isOptionalString(data, 'logoStoragePath', 500) &&
         isOptionalString(data, 'country', 80) &&
         isOptionalString(data, 'frequency', 40) &&
         isOptionalString(data, 'category', 80) &&
+        isOptionalString(data, 'description', 1000) &&
         isOptionalBool(data, 'isFeatured') &&
         isOptionalString(data, 'createdAt', 64) &&
         isOptionalString(data, 'updatedAt', 64);
@@ -254,7 +278,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id']) &&
         data.keys().hasOnly([
           'id', 'title', 'name', 'competition', 'league', 'country', 'status',
-          'url', 'thumbnail', 'logo', 'homeTeam', 'awayTeam', 'score',
+          'url', 'thumbnail', 'logo', 'storagePath', 'homeTeam', 'awayTeam', 'score',
           'matchDate', 'summary', 'isFeatured', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -267,6 +291,7 @@ service cloud.firestore {
         isOptionalSafeUrl(data, 'url') &&
         isOptionalSafeUrl(data, 'thumbnail') &&
         isOptionalSafeUrl(data, 'logo') &&
+        isOptionalString(data, 'storagePath', 500) &&
         isOptionalString(data, 'homeTeam', 120) &&
         isOptionalString(data, 'awayTeam', 120) &&
         isOptionalString(data, 'score', 40) &&
@@ -286,7 +311,8 @@ service cloud.firestore {
           'favoriteTeams', 'favoriteTeamIds', 'favoriteLeagues', 'favoriteLeagueIds',
           'favoriteTVChannels', 'favoriteRadioStations', 'newsInterests',
           'dismissedRecommendationIds', 'onboardingCompleted', 'accountStatus',
-          'createdAt', 'updatedAt'
+          'registrationDate', 'lastSeen', 'membershipType', 'membershipStatus',
+          'authProvider', 'totalActiveSeconds', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
@@ -308,6 +334,12 @@ service cloud.firestore {
         isOptionalBoundedList(data, 'favoriteRadioStations', 40) &&
         isOptionalBoundedList(data, 'newsInterests', 25) &&
         isOptionalBoundedList(data, 'dismissedRecommendationIds', 60) &&
+        isOptionalString(data, 'registrationDate', 64) &&
+        isOptionalString(data, 'lastSeen', 64) &&
+        (!('membershipType' in data) || data.membershipType in ['FREE', 'PLUS']) &&
+        (!('membershipStatus' in data) || data.membershipStatus in ['ACTIVE', 'COMING_SOON', 'EXPIRED', 'CANCELLED']) &&
+        (!('authProvider' in data) || data.authProvider in ['google', 'password']) &&
+        isOptionalNumberRange(data, 'totalActiveSeconds', 0, 100000000) &&
         isOptionalString(data, 'createdAt', 64) &&
         isOptionalString(data, 'updatedAt', 64);
     }
@@ -393,29 +425,198 @@ service cloud.firestore {
         isOptionalString(data, 'updatedAt', 64);
     }
 
+    function isValidMembershipSettings(data) {
+      return data.keys().hasAll(['id', 'subscriptionSystemEnabled', 'subscriptionLaunchMode', 'plusPlanAvailable']) &&
+        data.keys().hasOnly([
+          'id', 'subscriptionSystemEnabled', 'subscriptionLaunchMode', 'scheduledLaunchDate',
+          'exchangeRateRwfPerUsd', 'freePlanName', 'freePlanTagline', 'freePlanPriceUsd',
+          'freePlanPriceRwf', 'freePlanBenefits', 'freePlanRestrictions',
+          'plusPlanName', 'plusPlanTagline', 'plusPlanPriceUsd', 'plusPlanPriceRwf',
+          'plusPlanBillingPeriod', 'plusPlanAvailable', 'plusPlanPromoBadge',
+          'plusPlanBenefits', 'plusPlanRestrictions', 'comingSoonMessage',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.subscriptionSystemEnabled is bool &&
+        data.subscriptionLaunchMode is bool &&
+        data.plusPlanAvailable is bool &&
+        isOptionalString(data, 'scheduledLaunchDate', 64) &&
+        isOptionalNumberRange(data, 'exchangeRateRwfPerUsd', 100, 100000) &&
+        isOptionalString(data, 'freePlanName', 80) &&
+        isOptionalString(data, 'freePlanTagline', 300) &&
+        isOptionalNumberRange(data, 'freePlanPriceUsd', 0, 10000) &&
+        isOptionalNumberRange(data, 'freePlanPriceRwf', 0, 10000000) &&
+        isOptionalBoundedList(data, 'freePlanBenefits', 20) &&
+        isOptionalBoundedList(data, 'freePlanRestrictions', 20) &&
+        isOptionalString(data, 'plusPlanName', 80) &&
+        isOptionalString(data, 'plusPlanTagline', 300) &&
+        isOptionalNumberRange(data, 'plusPlanPriceUsd', 0, 10000) &&
+        isOptionalNumberRange(data, 'plusPlanPriceRwf', 0, 10000000) &&
+        (!('plusPlanBillingPeriod' in data) || data.plusPlanBillingPeriod in ['monthly', 'quarterly', 'yearly']) &&
+        isOptionalString(data, 'plusPlanPromoBadge', 60) &&
+        isOptionalBoundedList(data, 'plusPlanBenefits', 20) &&
+        isOptionalBoundedList(data, 'plusPlanRestrictions', 20) &&
+        isOptionalString(data, 'comingSoonMessage', 500) &&
+        isOptionalString(data, 'updatedAt', 64) &&
+        isOptionalString(data, 'updatedBy', 128);
+    }
+
+    function isValidUserSession(data, sessionId) {
+      return data.keys().hasAll(['id', 'uid', 'sessionStart', 'lastActivity', 'activeDurationSeconds', 'deviceCategory']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'sessionStart', 'lastActivity', 'sessionEnd',
+          'activeDurationSeconds', 'deviceCategory', 'sectionsVisited',
+          'dayKey', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == sessionId &&
+        data.uid is string && isValidId(data.uid) &&
+        data.sessionStart is string && data.sessionStart.size() >= 1 && data.sessionStart.size() <= 64 &&
+        data.lastActivity is string && data.lastActivity.size() >= 1 && data.lastActivity.size() <= 64 &&
+        data.activeDurationSeconds is number && data.activeDurationSeconds >= 0 && data.activeDurationSeconds <= 86400 &&
+        data.deviceCategory in ['mobile', 'tablet', 'desktop'] &&
+        isOptionalString(data, 'sessionEnd', 64) &&
+        isOptionalBoundedList(data, 'sectionsVisited', 20) &&
+        isOptionalString(data, 'dayKey', 16) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidVideoAd(data) {
+      return data.keys().hasAll(['id', 'title', 'text', 'triggerSeconds', 'durationSeconds', 'cooldownMinutes', 'categories', 'isActive']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'text', 'imageUrl', 'imageStoragePath', 'destinationUrl',
+          'ctaLabel', 'triggerSeconds', 'durationSeconds', 'cooldownMinutes',
+          'categories', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
+        data.triggerSeconds is number && data.triggerSeconds >= 0 && data.triggerSeconds <= 7200 &&
+        data.durationSeconds is number && data.durationSeconds >= 3 && data.durationSeconds <= 60 &&
+        data.cooldownMinutes is number && data.cooldownMinutes >= 0 && data.cooldownMinutes <= 1440 &&
+        data.categories is list && data.categories.size() >= 1 && data.categories.size() <= 5 &&
+        data.categories[0] is string &&
+        data.isActive is bool &&
+        isOptionalSafeUrl(data, 'imageUrl') &&
+        isOptionalString(data, 'imageStoragePath', 500) &&
+        isOptionalSafeUrl(data, 'destinationUrl') &&
+        isOptionalString(data, 'ctaLabel', 32) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidHeaderAd(data) {
+      return data.keys().hasAll([
+          'id', 'campaignName', 'title', 'templateId', 'accentTheme',
+          'transitionStyle', 'durationSeconds', 'priority', 'rotationSeconds',
+          'isActive', 'impressions', 'clicks'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'campaignName', 'advertiser', 'title', 'description', 'promoMessage',
+          'templateId', 'accentTheme', 'transitionStyle',
+          'videoUrl', 'videoStoragePath', 'posterUrl', 'posterStoragePath',
+          'logoUrl', 'logoStoragePath', 'durationSeconds', 'priority',
+          'rotationSeconds', 'startDate', 'endDate', 'isActive',
+          'buttons', 'impressions', 'clicks', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.campaignName is string && data.campaignName.size() >= 1 && data.campaignName.size() <= 120 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.templateId in [
+          'playbox_premium', 'neon_cinema', 'sponsored_business',
+          'live_event', 'product_spotlight', 'announcement_pulse'
+        ] &&
+        data.accentTheme in ['cyan_blue', 'emerald_cyan', 'purple_blue', 'gold_emerald'] &&
+        data.transitionStyle in ['fade', 'zoom', 'slide'] &&
+        data.durationSeconds is number && data.durationSeconds >= 3 && data.durationSeconds <= 120 &&
+        data.priority is number && data.priority >= 1 && data.priority <= 100 &&
+        data.rotationSeconds is number && data.rotationSeconds >= 4 && data.rotationSeconds <= 120 &&
+        data.isActive is bool &&
+        data.impressions is number && data.impressions >= 0 && data.impressions <= 1000000000 &&
+        data.clicks is number && data.clicks >= 0 && data.clicks <= 1000000000 &&
+        (!('buttons' in data) || (data.buttons is list && data.buttons.size() <= 3)) &&
+        isOptionalString(data, 'advertiser', 100) &&
+        isOptionalString(data, 'description', 300) &&
+        isOptionalString(data, 'promoMessage', 180) &&
+        isOptionalSafeUrl(data, 'videoUrl') &&
+        isOptionalString(data, 'videoStoragePath', 500) &&
+        isOptionalSafeUrl(data, 'posterUrl') &&
+        isOptionalString(data, 'posterStoragePath', 500) &&
+        isOptionalSafeUrl(data, 'logoUrl') &&
+        isOptionalString(data, 'logoStoragePath', 500) &&
+        isOptionalString(data, 'startDate', 40) &&
+        isOptionalString(data, 'endDate', 40) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidRecordingMeta(data, uid, docId) {
+      return data.keys().hasAll(['id', 'uid', 'title', 'mediaType', 'durationSeconds', 'sizeBytes', 'mimeType', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'title', 'sourceName', 'mediaType', 'durationSeconds',
+          'sizeBytes', 'mimeType', 'storageMode', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.uid == uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.mediaType in ['tv-video', 'radio-audio', 'trailer', 'highlight'] &&
+        data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 2147483648 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+        isOptionalString(data, 'sourceName', 160) &&
+        isOptionalString(data, 'storageMode', 40) &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['id', 'title', 'message', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'message', 'type', 'priority', 'actionUrl', 'imageUrl',
+          'storagePath', 'status', 'isFeatured', 'expiresAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        data.status in ['PUBLISHED', 'DRAFT', 'UNPUBLISHED'] &&
+        isOptionalString(data, 'type', 40) &&
+        isOptionalString(data, 'priority', 20) &&
+        isOptionalSafeUrl(data, 'actionUrl') &&
+        isOptionalSafeUrl(data, 'imageUrl') &&
+        isOptionalString(data, 'storagePath', 500) &&
+        isOptionalBool(data, 'isFeatured') &&
+        isOptionalString(data, 'expiresAt', 64) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
     function isValidAdminUser(data, adminUid) {
       return data.keys().hasAll(['uid']) &&
-        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'addedBy', 'grantedAt']) &&
         data.uid == adminUid &&
         isOptionalString(data, 'email', 200) &&
+        (!('role' in data) || data.role in ['admin', 'editor', 'moderator']) &&
+        isOptionalString(data, 'addedBy', 128) &&
         isOptionalString(data, 'grantedAt', 64);
     }
 
     // ---------------------------------------------------------
     // 1. PUBLIC CATALOG COLLECTIONS (Strict published read; Admin write)
     // ---------------------------------------------------------
-    match /Movies/{movieId} {
-      allow get: if isValidId(movieId) && (existing().status == 'PUBLISHED' || isAdmin());
-      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+    // Canonical movies collection (matches Firebase Console & client catalog)
+    match /movies/{movieId} {
+      allow get: if isValidId(movieId) && (existing().isEnabled == true || existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().isEnabled == true || existing().status == 'PUBLISHED' || isAdmin();
       allow create: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == movieId;
       allow update: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == existing().id && createdAtImmutable();
       allow delete: if isAdmin() && isValidId(movieId);
     }
 
-    // Legacy compatibility alias (strict isEnabled == true for public reads)
-    match /movies/{movieId} {
-      allow get: if isValidId(movieId) && (existing().isEnabled == true || isAdmin());
-      allow list: if existing().isEnabled == true || isAdmin();
+    // Legacy compatibility alias (preserved for any older references)
+    match /Movies/{movieId} {
+      allow get: if isValidId(movieId) && (existing().status == 'PUBLISHED' || existing().isEnabled == true || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || existing().isEnabled == true || isAdmin();
       allow create: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == movieId;
       allow update: if isAdmin() && isValidId(movieId) && isValidMovie(incoming()) && incoming().id == existing().id && createdAtImmutable();
       allow delete: if isAdmin() && isValidId(movieId);
@@ -527,18 +728,29 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(uid) && isOwner(uid) &&
         isValidUserProfile(incoming(), uid) &&
-        incoming().accountStatus == 'ACTIVE';
-      allow update: if isValidId(uid) && isValidUserProfile(incoming(), uid) && createdAtImmutable() && (
+        incoming().accountStatus == 'ACTIVE' &&
+        (!('membershipType' in incoming()) || incoming().membershipType == 'FREE') &&
+        (!('membershipStatus' in incoming()) || incoming().membershipStatus == 'ACTIVE') &&
+        (!('totalActiveSeconds' in incoming()) || incoming().totalActiveSeconds == 0);
+      allow update: if isValidId(uid) && isValidUserProfile(incoming(), uid) && createdAtImmutable() &&
+        (!('registrationDate' in existing()) || ('registrationDate' in incoming() && incoming().registrationDate == existing().registrationDate)) && (
         isAdmin() || (
           isOwner(uid) &&
           incoming().uid == existing().uid &&
           incoming().accountStatus == existing().accountStatus &&
+          (!('membershipType' in existing()) || ('membershipType' in incoming() && incoming().membershipType == existing().membershipType)) &&
+          (!('membershipStatus' in existing()) || ('membershipStatus' in incoming() && incoming().membershipStatus == existing().membershipStatus)) &&
+          (!('totalActiveSeconds' in incoming()) || !('totalActiveSeconds' in existing()) || (
+            incoming().totalActiveSeconds >= existing().totalActiveSeconds &&
+            incoming().totalActiveSeconds <= existing().totalActiveSeconds + 300
+          )) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'username', 'photoURL', 'photoStoragePath',
             'preferredLanguage', 'contentLanguage', 'movieGenres', 'seriesGenres',
             'favoriteTeams', 'favoriteTeamIds', 'favoriteLeagues', 'favoriteLeagueIds',
             'favoriteTVChannels', 'favoriteRadioStations', 'newsInterests',
-            'dismissedRecommendationIds', 'onboardingCompleted', 'updatedAt'
+            'dismissedRecommendationIds', 'onboardingCompleted', 'lastSeen',
+            'authProvider', 'totalActiveSeconds', 'updatedAt'
           ])
         )
       );
@@ -579,6 +791,34 @@ service cloud.firestore {
         );
         allow delete: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
       }
+
+      match /Recordings/{recId} {
+        allow get: if isValidId(uid) && isValidId(recId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(recId) && isOwner(uid) && isValidRecordingMeta(incoming(), uid, recId);
+        allow update: if isValidId(uid) && isValidId(recId) && isOwner(uid) && isValidRecordingMeta(incoming(), uid, recId) && incoming().uid == existing().uid && incoming().id == existing().id && createdAtImmutable();
+        allow delete: if isValidId(uid) && isValidId(recId) && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // Authenticated user activity sessions (scoped to owner or admin)
+    match /UserSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(sessionId) && isSignedIn() && isValidUserSession(incoming(), sessionId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().activeDurationSeconds <= 180;
+      allow update: if isValidId(sessionId) && isSignedIn() && isValidUserSession(incoming(), sessionId) &&
+        createdAtImmutable() && (
+        isAdmin() || (
+          existing().uid == request.auth.uid &&
+          incoming().uid == existing().uid &&
+          incoming().sessionStart == existing().sessionStart &&
+          incoming().activeDurationSeconds >= existing().activeDurationSeconds &&
+          incoming().activeDurationSeconds <= existing().activeDurationSeconds + 300
+        )
+      );
+      allow delete: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
     }
 
     // Unused top-level duplicate collections locked down so /Users/{uid}/... is the single source of truth
@@ -595,9 +835,45 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // 3. NOTIFICATIONS, SETTINGS, ADMIN REGISTRY, REPORTS, FEEDBACK
+    // 3. NOTIFICATIONS, SETTINGS, MEMBERSHIP CONFIG, ADMIN REGISTRY, REPORTS, FEEDBACK
     // ---------------------------------------------------------
     // Public read restricted strictly to global broadcasts without a targeted uid
+    match /Announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if existing().status == 'PUBLISHED' || isAdmin();
+      allow create: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().id == announcementId;
+      allow update: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /VideoAds/{adId} {
+      allow get: if isValidId(adId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidId(adId) && isValidVideoAd(incoming()) && incoming().id == adId;
+      allow update: if isAdmin() && isValidId(adId) && isValidVideoAd(incoming()) && incoming().id == existing().id && createdAtImmutable();
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    match /HeaderAds/{adId} {
+      allow get: if isValidId(adId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidId(adId) && isValidHeaderAd(incoming()) && incoming().id == adId;
+      allow update: if isValidId(adId) && (
+        (isAdmin() && isValidHeaderAd(incoming()) && incoming().id == existing().id && createdAtImmutable()) ||
+        (
+          existing().isActive == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'clicks']) &&
+          incoming().impressions is number &&
+          incoming().clicks is number &&
+          (
+            (incoming().impressions == existing().impressions + 1 && incoming().clicks == existing().clicks) ||
+            (incoming().clicks == existing().clicks + 1 && incoming().impressions == existing().impressions)
+          )
+        )
+      );
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
     match /Notifications/{notifId} {
       allow get: if isValidId(notifId) && (
         !('uid' in existing()) || existing().uid == '' ||
@@ -617,6 +893,15 @@ service cloud.firestore {
       allow list: if true;
       allow create: if isAdmin() && isValidId(settingId) && isValidAppSetting(incoming()) && incoming().id == settingId;
       allow update: if isAdmin() && isValidId(settingId) && isValidAppSetting(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Public-readable membership plan configuration; admin-only write
+    match /MembershipSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(settingId) && isValidMembershipSettings(incoming()) && incoming().id == settingId;
+      allow update: if isAdmin() && isValidId(settingId) && isValidMembershipSettings(incoming()) && incoming().id == existing().id;
       allow delete: if isAdmin() && isValidId(settingId);
     }
 

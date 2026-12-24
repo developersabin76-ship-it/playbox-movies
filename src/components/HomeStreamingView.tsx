@@ -56,6 +56,7 @@ import { PersonalizedHomeShelf } from './PersonalizedHomeShelf';
 import { PlayBoxLoader } from './PlayBoxLoader';
 import { TmdbDetailsModal } from './TmdbDetailsModal';
 import { InSiteTrailerModal } from './InSiteTrailerModal';
+import { PromoAuthBanner } from './PromoAuthBanner';
 import { useRadio } from '../context/RadioContext';
 
 interface HomeStreamingViewProps {
@@ -781,6 +782,8 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
             </div>
           </div>
 
+          <PromoAuthBanner variant="home" />
+
           {/* MIDDLE ROW: 8-Col Movies & Trailers (6 TMDB posters) + 4-Col TV Channels (3×2 grid) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* LEFT 8 COLS: MOVIES & TRAILERS */}
@@ -1199,7 +1202,7 @@ export const HomeStreamingView: React.FC<HomeStreamingViewProps> = ({
                           Written news feed not configured
                         </p>
                         <p className="text-[10px] text-slate-400">
-                          Add FOOTBALL_NEWS_API_KEY for live articles. Click to view details.
+                          Football news is temporarily unavailable. Check back soon.
                         </p>
                       </button>
                     )}

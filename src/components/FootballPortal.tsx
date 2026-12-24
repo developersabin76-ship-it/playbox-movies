@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { PlayBoxLoader } from './PlayBoxLoader';
+import { PromoAuthBanner } from './PromoAuthBanner';
+import { VideoAdOverlay } from './VideoAdOverlay';
+import { MediaActionsMenu } from './MediaActionsMenu';
 import {
   Play,
   ArrowLeft,
@@ -798,6 +801,8 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
         </button>
       </div>
 
+      <PromoAuthBanner variant="football" />
+
       {/* Honest Provider Availability Notice (if any source unavailable or unconfigured) */}
       {loadError && (
         <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/35 flex items-center gap-2.5 text-xs text-rose-200">
@@ -1202,7 +1207,7 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
                   </p>
                   <p className="text-[11px] text-slate-400 max-w-sm">
                     {newsState.message ||
-                      'Add FOOTBALL_NEWS_API_KEY in server secrets to display real verified news articles. Highlight videos are kept separate under Football Videos.'}
+                      'Written football news is temporarily unavailable. Match highlights are available under Football Videos.'}
                   </p>
                 </div>
               )}
@@ -1830,7 +1835,7 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
               </h3>
               <p className="text-xs text-slate-300 max-w-lg mx-auto leading-relaxed">
                 {newsState.message ||
-                  'To keep this portal trustworthy, written football news is only shown when a verified news provider is connected via FOOTBALL_NEWS_API_KEY in server secrets. Short video highlights are kept separately under Football Videos.'}
+                  'Written football news is temporarily unavailable. Check back soon, or watch short match clips under Football Videos.'}
               </p>
               <button
                 onClick={() => setSection('videos')}
@@ -2354,15 +2359,23 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
                   <p className="text-xs sm:text-sm font-semibold">Loading direct match highlight...</p>
                 </div>
               ) : activeYtVideoId && isValidYouTubeId(activeYtVideoId) ? (
-                <iframe
-                  key={activeYtVideoId}
-                  src={buildDirectYouTubeEmbedUrl(activeYtVideoId)}
-                  title={activeClipTitle || activeVideo.title}
-                  className="w-full h-full border-0"
-                  allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
+                <>
+                  <iframe
+                    key={activeYtVideoId}
+                    src={buildDirectYouTubeEmbedUrl(activeYtVideoId)}
+                    title={activeClipTitle || activeVideo.title}
+                    className="w-full h-full border-0"
+                    allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                  <VideoAdOverlay
+                    category="football"
+                    isPlaying={!isResolvingVideo && !videoResolveError && Boolean(activeYtVideoId)}
+                    mediaKey={`${activeVideo.id}_${activeYtVideoId}`}
+                    bottomOffsetClass="bottom-14 sm:bottom-16"
+                  />
+                </>
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#050814]">
                   <Video className="w-10 h-10 text-fuchsia-400/70" />
@@ -2370,7 +2383,7 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
                     {videoResolveError || 'Direct highlight clip is temporarily unavailable.'}
                   </p>
                   <p className="text-xs text-slate-400 max-w-md">
-                    Pick another match highlight below to keep watching directly inside AgasoBanuye.
+                    Pick another match highlight below to keep watching directly inside PLAYBOX.
                   </p>
                 </div>
               )}
@@ -2468,9 +2481,14 @@ export const FootballPortal: React.FC<FootballPortalProps> = ({
               </div>
             )}
 
-            <div className="px-4 py-2.5 text-[11px] text-slate-400 flex items-center justify-between bg-slate-950/85 border-t border-white/5">
-              <span>Short highlight clip — plays directly inside AgasoBanuye.</span>
-              <span className="text-emerald-300 font-semibold">Direct In-Site Player</span>
+            <div className="px-4 py-2.5 text-[11px] text-slate-400 flex items-center justify-between gap-3 bg-slate-950/85 border-t border-white/5">
+              <span>Match highlight — plays directly inside PLAYBOX.</span>
+              <div className="flex items-center gap-2.5">
+                <span className="text-emerald-300 font-semibold hidden sm:inline">PLAYBOX Player</span>
+                <MediaActionsMenu
+                  downloadUnavailableReason="Embedded match highlights cannot be downloaded directly due to broadcaster terms."
+                />
+              </div>
             </div>
           </div>
         </div>
