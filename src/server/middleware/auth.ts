@@ -31,6 +31,27 @@ export function generateToken(user: UserRecord): string {
   );
 }
 
+export function issueAdminPortalToken(): string {
+  return jwt.sign(
+    {
+      scope: 'admin_portal',
+      nonce: crypto.randomBytes(12).toString('hex')
+    },
+    JWT_SECRET,
+    { expiresIn: '4h' }
+  );
+}
+
+export function verifyAdminPortalToken(token?: string | null): boolean {
+  if (!token || typeof token !== 'string') return false;
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as { scope?: string };
+    return decoded?.scope === 'admin_portal';
+  } catch {
+    return false;
+  }
+}
+
 export function authenticateToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;

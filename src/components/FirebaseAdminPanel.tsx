@@ -46,8 +46,8 @@ import {
 } from '../services/apiCatalogBridge';
 import { findMovieByTmdbId } from '../services/firestoreMovieService';
 import { fetchAdminRoleMap, updateUserMembershipAdmin } from '../services/analyticsService';
-
-const PRIMARY_ADMIN_EMAIL = 'developersabin76@gmail.com';
+import { isBootstrappedOwnerEmail } from '../services/firebaseUserService';
+import { AdminOwnerRecoveryCard } from './AdminOwnerRecoveryCard';
 
 const COLLECTIONS: Array<{ id: ManagedCollectionName; label: string }> = [
   { id: 'movies', label: 'Movies' },
@@ -85,8 +85,12 @@ const KPI_COLLECTIONS: Array<{ k: ManagedCollectionName; label: string }> = [
 const isSafePreviewUrl = (url?: string): boolean =>
   Boolean(url && (url.startsWith('https://') || url.startsWith('http://') || url.startsWith('/')));
 
-export const FirebaseAdminPanel: React.FC = () => {
-  const { firebaseUser, isAdmin, openAuthModal } = useAuth();
+interface FirebaseAdminPanelProps {
+  portalToken?: string | null;
+}
+
+export const FirebaseAdminPanel: React.FC<FirebaseAdminPanelProps> = ({ portalToken }) => {
+  const { firebaseUser, isAdmin } = useAuth();
   const [selectedCol, setSelectedCol] = useState<ManagedCollectionName>('movies');
   const [items, setItems] = useState<any[]>([]);
   const [lastDoc, setLastDoc] = useState<any | null>(null);
@@ -132,8 +136,8 @@ export const FirebaseAdminPanel: React.FC = () => {
   // Admin grant form & inline user access state
   const [newAdminUid, setNewAdminUid] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
-  const [newAdminRole, setNewAdminRole] = useState<'admin' | 'editor' | 'moderator'>('admin');
-  const [adminRolesMap, setAdminRolesMap] = useState<Record<string, 'admin' | 'editor' | 'moderator'>>({});
+  const [newAdminRole, setNewAdminRole] = useState<'owner' | 'admin' | 'editor' | 'moderator'>('admin');
+  const [adminRolesMap, setAdminRolesMap] = useState<Record<string, 'owner' | 'admin' | 'editor' | 'moderator'>>({});
   const [grantBusyUid, setGrantBusyUid] = useState<string | null>(null);
 
   const loadStats = useCallback(async () => {
@@ -900,9 +904,9 @@ export const FirebaseAdminPanel: React.FC = () => {
 
   const handleToggleUserAdmin = async (it: any) => {
     const uid = it.uid || it.id;
-    const isPrimary = String(it.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    const isPrimary = adminRolesMap[uid] === 'owner' || isBootstrappedOwnerEmail(it.email);
     if (isPrimary) {
-      setNotice({ type: 'err', text: 'Primary administrator cannot be revoked.' });
+      setNotice({ type: 'err', text: 'Owner administrator account cannot be revoked.' });
       return;
     }
     const isCurrentlyAdmin = Boolean(adminRolesMap[uid]);
@@ -931,9 +935,9 @@ export const FirebaseAdminPanel: React.FC = () => {
 
   const handleToggleUserStatus = async (it: any) => {
     const uid = it.uid || it.id;
-    const isPrimary = String(it.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    const isPrimary = adminRolesMap[uid] === 'owner' || isBootstrappedOwnerEmail(it.email);
     if (isPrimary) {
-      setNotice({ type: 'err', text: 'Primary administrator cannot be suspended.' });
+      setNotice({ type: 'err', text: 'Owner administrator cannot be suspended.' });
       return;
     }
     const nextStatus = it.accountStatus === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
@@ -1015,34 +1019,8 @@ export const FirebaseAdminPanel: React.FC = () => {
     return [...savedRows, ...liveRows];
   }, [filteredSavedItems, unimportedLiveItems, isApiCol, cmsSourceMode]);
 
-  if (!firebaseUser) {
-    return (
-      <div className="p-8 rounded-3xl ag-glass-blue text-center space-y-4">
-        <Shield className="w-10 h-10 text-violet-400 mx-auto" />
-        <h2 className="text-lg font-black text-white">Verified Firebase Admin Sign-In Required</h2>
-        <p className="text-xs text-slate-300 max-w-md mx-auto">
-          Sign in with your authorized verified administrator account to manage Firestore collections.
-        </p>
-        <button
-          onClick={() => openAuthModal('login')}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 text-white text-xs font-bold cursor-pointer"
-        >
-          Sign In
-        </button>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="p-8 rounded-3xl ag-glass-purple text-center space-y-3 border border-rose-500/35">
-        <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-        <h2 className="text-lg font-black text-white">Administrator Access Restricted</h2>
-        <p className="text-xs text-slate-300 max-w-md mx-auto">
-          Your account ({firebaseUser.email}) does not currently have verified administrator privileges in Firestore Security Rules. Public accounts cannot self-assign admin permissions.
-        </p>
-      </div>
-    );
+  if (!firebaseUser || !isAdmin) {
+    return <AdminOwnerRecoveryCard portalToken={portalToken} contextLabel="Firebase CMS" />;
   }
 
   const canCreate = !['Users', 'AdminUsers', 'UserFeedback', 'ContentReports'].includes(selectedCol);
@@ -1156,12 +1134,13 @@ export const FirebaseAdminPanel: React.FC = () => {
           />
           <select
             value={newAdminRole}
-            onChange={(e) => setNewAdminRole(e.target.value as 'admin' | 'editor' | 'moderator')}
+            onChange={(e) => setNewAdminRole(e.target.value as 'owner' | 'admin' | 'editor' | 'moderator')}
             className="px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-xs text-white outline-none"
           >
             <option value="admin">Admin</option>
             <option value="editor">Editor</option>
             <option value="moderator">Moderator</option>
+            <option value="owner">Owner</option>
           </select>
           <button
             onClick={async () => {
@@ -1510,7 +1489,7 @@ export const FirebaseAdminPanel: React.FC = () => {
                   const imgSrc = it.posterUrl || it.logo || it.thumbnail || it.imageUrl || it.photoURL || '';
                   const rowTitle = it.title || it.name || it.displayName || it.subject || it.email || rowId;
                   const isUserCol = selectedCol === 'Users';
-                  const isUserPrimary = isUserCol && String(it.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+                  const isUserPrimary = isUserCol && (adminRolesMap[rowId] === 'owner' || isBootstrappedOwnerEmail(it.email));
                   const isUserAdmin = isUserCol && (isUserPrimary || Boolean(adminRolesMap[rowId]));
                   const isUserPlus = isUserCol && it.membershipType === 'PLUS';
                   const isUserSuspended = isUserCol && it.accountStatus === 'SUSPENDED';

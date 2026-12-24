@@ -37,7 +37,8 @@ import {
   Database,
   BarChart3,
   Crown,
-  Megaphone
+  Megaphone,
+  Lock
 } from 'lucide-react';
 import { AdminSecuritySection } from './AdminSecuritySection';
 import { FirebaseAdminPanel } from './FirebaseAdminPanel';
@@ -45,6 +46,7 @@ import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminMembershipPanel } from './AdminMembershipPanel';
 import { AdminVideoAdsPanel } from './AdminVideoAdsPanel';
 import { AdminHeaderAdsPanel } from './AdminHeaderAdsPanel';
+import { AdminPortalGate } from './AdminPortalGate';
 import { PlayBoxLogo } from './PlayBoxLogo';
 import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from '../services/tmdbService';
 import {
@@ -107,6 +109,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRefreshData,
   onExitAdmin
 }) => {
+  const [portalToken, setPortalToken] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'firebase_cms' | 'users_access' | 'user_analytics' | 'membership_control' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
 
   // Filter state for movies list
@@ -303,6 +306,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onRefreshData();
   };
 
+  if (!portalToken) {
+    return (
+      <AdminPortalGate
+        portalToken={portalToken}
+        onUnlock={(token) => setPortalToken(token)}
+        onExit={onExitAdmin}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#070b14] text-white p-4 sm:p-8 max-w-[1600px] mx-auto select-none space-y-8">
       
@@ -320,13 +333,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={onExitAdmin}
-          className="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition-all flex items-center gap-2"
-        >
-          <X className="w-4 h-4" />
-          <span>Exit Admin Panel</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPortalToken(null)}
+            className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 hover:bg-amber-500/25 hover:text-white text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Lock className="w-4 h-4" />
+            <span>Lock Portal</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPortalToken(null);
+              onExitAdmin();
+            }}
+            className="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+            <span>Exit Admin Panel</span>
+          </button>
+        </div>
       </div>
 
       {/* Navigation Tabs */}
@@ -678,24 +705,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* ==========================================
           TAB: FIREBASE CMS (FIRESTORE + STORAGE + ADMINS)
           ========================================== */}
-      {activeTab === 'firebase_cms' && <FirebaseAdminPanel />}
+      {activeTab === 'firebase_cms' && <FirebaseAdminPanel portalToken={portalToken} />}
 
       {/* ==========================================
           TAB: USERS & ACCESS GRANTS
           ========================================== */}
-      {activeTab === 'users_access' && <AdminAnalyticsPanel usersOnlyFocus />}
+      {activeTab === 'users_access' && <AdminAnalyticsPanel usersOnlyFocus portalToken={portalToken} />}
 
       {/* ==========================================
           TAB: USER ANALYTICS & SESSIONS
           ========================================== */}
-      {activeTab === 'user_analytics' && <AdminAnalyticsPanel />}
+      {activeTab === 'user_analytics' && <AdminAnalyticsPanel portalToken={portalToken} />}
 
       {/* ==========================================
           TAB: MEMBERSHIP & LAUNCH MODE CONTROL
           ========================================== */}
-      {activeTab === 'membership_control' && <AdminMembershipPanel />}
-      {activeTab === 'header_ads' && <AdminHeaderAdsPanel movies={movies} series={series} />}
-      {activeTab === 'video_ads' && <AdminVideoAdsPanel />}
+      {activeTab === 'membership_control' && <AdminMembershipPanel portalToken={portalToken} />}
+      {activeTab === 'header_ads' && <AdminHeaderAdsPanel movies={movies} series={series} portalToken={portalToken} />}
+      {activeTab === 'video_ads' && <AdminVideoAdsPanel portalToken={portalToken} />}
 
       {/* ==========================================
           TAB: SECURITY & DATABASE ARCHITECTURE (PRODUCTION HARDENED)

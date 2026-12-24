@@ -3,11 +3,12 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import {
   AgasoUserProfile,
+  AdminVerificationDetails,
   SavedPreferenceItem,
   CloudHistoryEntry,
   ensureUserProfileDocument,
   fetchUserProfile,
-  checkIsVerifiedAdmin,
+  verifyAdminAccessDetails,
   listUserWatchlistPage,
   listUserFavoritesPage,
   listUserViewingHistoryPage,
@@ -24,11 +25,23 @@ import {
 
 export type AuthModalMode = 'login' | 'register' | 'reset';
 
+const DEFAULT_ADMIN_DETAILS: AdminVerificationDetails = {
+  isAdmin: false,
+  isOwner: false,
+  role: null,
+  uidDocExists: false,
+  emailVerified: false,
+  isBootstrappedEmail: false,
+  autoInitialized: false,
+};
+
 interface AuthContextValue {
   authReady: boolean;
   firebaseUser: User | null;
   profile: AgasoUserProfile | null;
   isAdmin: boolean;
+  isOwner: boolean;
+  adminDetails: AdminVerificationDetails;
   watchlist: SavedPreferenceItem[];
   favorites: SavedPreferenceItem[];
   viewingHistory: CloudHistoryEntry[];
@@ -63,6 +76,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<AgasoUserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
+  const [adminDetails, setAdminDetails] = useState<AdminVerificationDetails>(DEFAULT_ADMIN_DETAILS);
   const [watchlist, setWatchlist] = useState<SavedPreferenceItem[]>([]);
   const [favorites, setFavorites] = useState<SavedPreferenceItem[]>([]);
   const [viewingHistory, setViewingHistory] = useState<CloudHistoryEntry[]>([]);
@@ -82,6 +97,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!u) {
       setProfile(null);
       setIsAdmin(false);
+      setIsOwner(false);
+      setAdminDetails(DEFAULT_ADMIN_DETAILS);
       setWatchlist([]);
       setFavorites([]);
       setViewingHistory([]);
@@ -96,15 +113,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const loadedProfile = (await fetchUserProfile(u.uid)) || (await ensureUserProfileDocument(u, { skipExistenceCheck: true }));
-    const [adminFlag, wlPage, favPage, histPage] = await Promise.all([
-      checkIsVerifiedAdmin(u),
+    const [adminVerification, wlPage, favPage, histPage] = await Promise.all([
+      verifyAdminAccessDetails(u, { autoBootstrap: true }),
       listUserWatchlistPage(u.uid, 30),
       listUserFavoritesPage(u.uid, 30),
       listUserViewingHistoryPage(u.uid, 20),
     ]);
 
     setProfile(loadedProfile);
-    setIsAdmin(adminFlag);
+    setAdminDetails(adminVerification);
+    setIsAdmin(adminVerification.isAdmin);
+    setIsOwner(adminVerification.isOwner);
     setWatchlist(wlPage.items);
     setWatchlistCursor(wlPage.lastDoc);
     setHasMoreWatchlist(wlPage.hasMore);
@@ -161,6 +180,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFirebaseUser(null);
     setProfile(null);
     setIsAdmin(false);
+    setIsOwner(false);
+    setAdminDetails(DEFAULT_ADMIN_DETAILS);
     setWatchlist([]);
     setFavorites([]);
     setViewingHistory([]);
@@ -284,6 +305,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setFirebaseUser(null);
       setProfile(null);
       setIsAdmin(false);
+      setIsOwner(false);
+      setAdminDetails(DEFAULT_ADMIN_DETAILS);
       setWatchlist([]);
       setFavorites([]);
       setViewingHistory([]);
@@ -299,6 +322,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         firebaseUser,
         profile,
         isAdmin,
+        isOwner,
+        adminDetails,
         watchlist,
         favorites,
         viewingHistory,

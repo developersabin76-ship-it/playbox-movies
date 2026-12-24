@@ -20,8 +20,13 @@ import {
   getEffectiveLaunchModeStatus,
 } from '../services/membershipService';
 import { fetchAdminUsersBatch } from '../services/analyticsService';
+import { AdminOwnerRecoveryCard } from './AdminOwnerRecoveryCard';
 
-export const AdminMembershipPanel: React.FC = () => {
+interface AdminMembershipPanelProps {
+  portalToken?: string | null;
+}
+
+export const AdminMembershipPanel: React.FC<AdminMembershipPanelProps> = ({ portalToken }) => {
   const { firebaseUser, isAdmin } = useAuth();
   const [config, setConfig] = useState<MembershipConfig>(DEFAULT_MEMBERSHIP_CONFIG);
   const [loading, setLoading] = useState(true);
@@ -67,14 +72,7 @@ export const AdminMembershipPanel: React.FC = () => {
   }, [isAdmin]);
 
   if (!isAdmin) {
-    return (
-      <div className="p-6 rounded-2xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-3">
-        <AlertCircle className="w-5 h-5 shrink-0 text-amber-400" />
-        <span>
-          Sign in with your verified administrator Firebase account (`developersabin76@gmail.com`) to manage live Firestore membership configuration.
-        </span>
-      </div>
-    );
+    return <AdminOwnerRecoveryCard portalToken={portalToken} contextLabel="Membership Control" />;
   }
 
   if (loading) {

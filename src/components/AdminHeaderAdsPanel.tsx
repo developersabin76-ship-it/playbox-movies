@@ -22,6 +22,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { MovieItem, SeriesItem } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { AdminOwnerRecoveryCard } from './AdminOwnerRecoveryCard';
 import { HeaderAdBanner } from './HeaderAdBanner';
 import {
   HeaderAd,
@@ -50,6 +52,7 @@ import {
 interface AdminHeaderAdsPanelProps {
   movies?: MovieItem[];
   series?: SeriesItem[];
+  portalToken?: string | null;
 }
 
 interface AiCapabilities {
@@ -92,7 +95,9 @@ function createEmptyForm(templateId: HeaderAdTemplateId = 'playbox_premium'): He
 export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
   movies = [],
   series = [],
+  portalToken,
 }) => {
+  const { firebaseUser, isAdmin } = useAuth();
   const [ads, setAds] = useState<HeaderAd[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +135,11 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
   };
 
   useEffect(() => {
-    loadAds();
+    if (isAdmin) {
+      loadAds();
+    } else {
+      setLoading(false);
+    }
     fetch('/api/ads/capabilities')
       .then((r) => r.json())
       .then((data) => {
@@ -143,7 +152,7 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
         }
       })
       .catch(() => setAiCaps(null));
-  }, []);
+  }, [isAdmin]);
 
   const flashNotice = (msg: string) => {
     setNotice(msg);
@@ -390,6 +399,10 @@ export const AdminHeaderAdsPanel: React.FC<AdminHeaderAdsPanelProps> = ({
       setBulkBusy(false);
     }
   };
+
+  if (!firebaseUser || !isAdmin) {
+    return <AdminOwnerRecoveryCard portalToken={portalToken} contextLabel="Ad Studio" />;
+  }
 
   return (
     <div className="space-y-6">

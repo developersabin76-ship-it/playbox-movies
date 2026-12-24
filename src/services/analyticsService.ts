@@ -235,13 +235,16 @@ export async function fetchAdminUsersBatch(
   }
 }
 
-export async function fetchAdminRoleMap(): Promise<Record<string, 'admin' | 'editor' | 'moderator'>> {
+export async function fetchAdminRoleMap(): Promise<Record<string, 'owner' | 'admin' | 'editor' | 'moderator'>> {
   try {
     const snap = await getDocs(query(collection(db, 'AdminUsers'), limit(200)));
-    const map: Record<string, 'admin' | 'editor' | 'moderator'> = {};
+    const map: Record<string, 'owner' | 'admin' | 'editor' | 'moderator'> = {};
     snap.docs.forEach((d) => {
       const data = d.data() as any;
-      const role = data?.role === 'editor' || data?.role === 'moderator' ? data.role : 'admin';
+      const role =
+        data?.role === 'owner' || data?.role === 'editor' || data?.role === 'moderator'
+          ? data.role
+          : 'admin';
       map[d.id] = role;
     });
     return map;

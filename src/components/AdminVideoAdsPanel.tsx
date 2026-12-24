@@ -47,6 +47,7 @@ import {
   deleteVideoAd,
   uploadVideoAdImage,
 } from '../services/videoAdsService';
+import { AdminOwnerRecoveryCard } from './AdminOwnerRecoveryCard';
 
 function createEmptyVideoAd(templateId: VideoAdTemplateId = 'playbox_plus'): VideoAd {
   const tpl = VIDEO_AD_TEMPLATES.find((t) => t.id === templateId) || VIDEO_AD_TEMPLATES[0];
@@ -76,8 +77,12 @@ function createEmptyVideoAd(templateId: VideoAdTemplateId = 'playbox_plus'): Vid
   };
 }
 
-export const AdminVideoAdsPanel: React.FC = () => {
-  const { isAdmin, firebaseUser, openAuthModal } = useAuth();
+interface AdminVideoAdsPanelProps {
+  portalToken?: string | null;
+}
+
+export const AdminVideoAdsPanel: React.FC<AdminVideoAdsPanelProps> = ({ portalToken }) => {
+  const { isAdmin, firebaseUser } = useAuth();
   const [ads, setAds] = useState<VideoAd[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -310,28 +315,8 @@ export const AdminVideoAdsPanel: React.FC = () => {
     }
   };
 
-  if (!firebaseUser) {
-    return (
-      <div className="p-8 rounded-3xl ag-glass-blue text-center space-y-3">
-        <Megaphone className="w-8 h-8 text-cyan-400 mx-auto" />
-        <h3 className="text-base font-black text-white">Administrator Sign-In Required</h3>
-        <button
-          onClick={() => openAuthModal('login')}
-          className="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
-        >
-          Sign In
-        </button>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="p-8 rounded-3xl bg-rose-950/30 border border-rose-500/35 text-center space-y-2">
-        <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
-        <p className="text-sm font-bold text-white">Admin Access Required</p>
-      </div>
-    );
+  if (!firebaseUser || !isAdmin) {
+    return <AdminOwnerRecoveryCard portalToken={portalToken} contextLabel="Video Ads Studio" />;
   }
 
   return (

@@ -37,13 +37,24 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedEmail() && request.auth.token.email == 'developersabin76@gmail.com';
+      return isVerifiedEmail() && (
+        request.auth.token.email.lower() == 'developersabin76@gmail.com' ||
+        request.auth.token.email.lower() == 'irakozelionelsabin191@gmail.com'
+      );
     }
 
     function isAdmin() {
-      return isBootstrappedAdmin() || (
+      return (
         isVerifiedEmail() &&
         exists(/databases/$(database)/documents/AdminUsers/$(request.auth.uid))
+      ) || isBootstrappedAdmin();
+    }
+
+    function isAdminOwner() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/AdminUsers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/AdminUsers/$(request.auth.uid)).data.role == 'owner'
       );
     }
 
@@ -612,7 +623,7 @@ service cloud.firestore {
         data.keys().hasOnly(['uid', 'email', 'role', 'addedBy', 'grantedAt']) &&
         data.uid == adminUid &&
         isOptionalString(data, 'email', 200) &&
-        (!('role' in data) || data.role in ['admin', 'editor', 'moderator']) &&
+        (!('role' in data) || data.role in ['owner', 'admin', 'editor', 'moderator']) &&
         isOptionalString(data, 'addedBy', 128) &&
         isOptionalString(data, 'grantedAt', 64);
     }
@@ -933,12 +944,20 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(settingId);
     }
 
-    // Only verified admins can read/write AdminUsers — zero self-promotion
+    // Only verified admins/owners can manage AdminUsers — zero public self-promotion; owner UID protected
     match /AdminUsers/{adminUid} {
       allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(adminUid) && isValidAdminUser(incoming(), adminUid);
-      allow delete: if isAdmin() && isValidId(adminUid);
+      allow create: if isValidId(adminUid) && isValidAdminUser(incoming(), adminUid) && (
+        (isOwner(adminUid) && isBootstrappedAdmin() && (!('role' in incoming()) || incoming().role in ['owner', 'admin'])) ||
+        isAdminOwner() ||
+        (isAdmin() && (!('role' in incoming()) || incoming().role in ['admin', 'editor', 'moderator']))
+      );
+      allow update: if isValidId(adminUid) && isValidAdminUser(incoming(), adminUid) && incoming().uid == existing().uid && (
+        isAdminOwner() ||
+        (isAdmin() && existing().get('role', 'admin') != 'owner' && (!('role' in incoming()) || incoming().role in ['admin', 'editor', 'moderator']))
+      );
+      allow delete: if isValidId(adminUid) && existing().get('role', 'admin') != 'owner' && isAdmin();
     }
 
     match /ContentReports/{reportId} {

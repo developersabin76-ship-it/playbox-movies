@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { AgasoUserProfile } from '../services/firebaseUserService';
+import { AgasoUserProfile, isBootstrappedOwnerEmail } from '../services/firebaseUserService';
 import { UserSessionRecord } from '../types';
 import {
   fetchAdminUsersBatch,
@@ -33,8 +33,7 @@ import {
   updateUserMembershipAdmin,
 } from '../services/analyticsService';
 import { grantAdminByUid, revokeAdminByUid } from '../services/firebaseCatalogService';
-
-const PRIMARY_ADMIN_EMAIL = 'developersabin76@gmail.com';
+import { AdminOwnerRecoveryCard } from './AdminOwnerRecoveryCard';
 
 type SortField = 'createdAt' | 'lastSeen' | 'totalActiveSeconds' | 'displayName';
 
@@ -53,12 +52,13 @@ const SECTION_LABELS: Record<string, string> = {
 
 interface AdminAnalyticsPanelProps {
   usersOnlyFocus?: boolean;
+  portalToken?: string | null;
 }
 
-export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersOnlyFocus = false }) => {
+export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersOnlyFocus = false, portalToken }) => {
   const { firebaseUser, isAdmin } = useAuth();
   const [users, setUsers] = useState<AgasoUserProfile[]>([]);
-  const [adminRolesMap, setAdminRolesMap] = useState<Record<string, 'admin' | 'editor' | 'moderator'>>({});
+  const [adminRolesMap, setAdminRolesMap] = useState<Record<string, 'owner' | 'admin' | 'editor' | 'moderator'>>({});
   const [usersCursor, setUsersCursor] = useState<any | null>(null);
   const [hasMoreUsers, setHasMoreUsers] = useState(false);
   const [sessions, setSessions] = useState<UserSessionRecord[]>([]);
@@ -142,9 +142,9 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersO
   };
 
   const handleToggleAdmin = async (u: AgasoUserProfile) => {
-    const isPrimary = (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    const isPrimary = adminRolesMap[u.uid] === 'owner' || isBootstrappedOwnerEmail(u.email);
     if (isPrimary) {
-      setActionNotice({ type: 'err', text: 'Primary administrator account cannot be revoked.' });
+      setActionNotice({ type: 'err', text: 'Owner administrator account cannot be revoked.' });
       return;
     }
     const currentlyAdmin = Boolean(adminRolesMap[u.uid]);
@@ -178,9 +178,9 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersO
   };
 
   const handleToggleAccountStatus = async (u: AgasoUserProfile) => {
-    const isPrimary = (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    const isPrimary = adminRolesMap[u.uid] === 'owner' || isBootstrappedOwnerEmail(u.email);
     if (isPrimary) {
-      setActionNotice({ type: 'err', text: 'Primary administrator account cannot be suspended.' });
+      setActionNotice({ type: 'err', text: 'Owner administrator account cannot be suspended.' });
       return;
     }
     const nextStatus = u.accountStatus === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
@@ -242,7 +242,7 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersO
 
     const totalUsers = users.length;
     const plusUsers = users.filter((u) => u.membershipType === 'PLUS').length;
-    const adminCount = Object.keys(adminRolesMap).length + (users.some((u) => (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL && !adminRolesMap[u.uid]) ? 1 : 0);
+    const adminCount = Object.keys(adminRolesMap).length + (users.some((u) => isBootstrappedOwnerEmail(u.email) && !adminRolesMap[u.uid]) ? 1 : 0);
     const onboardingPct = totalUsers > 0 ? Math.round((onboarded / totalUsers) * 100) : 0;
 
     // 14-day registration trend
@@ -327,12 +327,10 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersO
 
   if (!isAdmin) {
     return (
-      <div className="p-6 rounded-2xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-3">
-        <AlertCircle className="w-5 h-5 shrink-0 text-amber-400" />
-        <span>
-          Administrator verification via Firebase Auth (`developersabin76@gmail.com`) is required to inspect user analytics and sessions.
-        </span>
-      </div>
+      <AdminOwnerRecoveryCard
+        portalToken={portalToken}
+        contextLabel={usersOnlyFocus ? 'Users & Access Control' : 'User Analytics'}
+      />
     );
   }
 
@@ -773,7 +771,7 @@ export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersO
             <tbody className="divide-y divide-white/5">
               {pagedUsers.map((u) => {
                 const isPlus = u.membershipType === 'PLUS';
-                const isPrimary = (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+                const isPrimary = adminRolesMap[u.uid] === 'owner' || isBootstrappedOwnerEmail(u.email);
                 const isUserAdmin = isPrimary || Boolean(adminRolesMap[u.uid]);
                 const isSuspended = u.accountStatus === 'SUSPENDED';
                 const isBusy = busyUid === u.uid;

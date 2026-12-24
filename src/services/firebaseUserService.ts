@@ -44,6 +44,15 @@ import {
 } from './firebase';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'developersabin76@gmail.com';
+export const BOOTSTRAPPED_OWNER_EMAILS = [
+  'developersabin76@gmail.com',
+  'irakozelionelsabin191@gmail.com',
+] as const;
+
+export function isBootstrappedOwnerEmail(email?: string | null): boolean {
+  const lower = String(email || '').trim().toLowerCase();
+  return Boolean(lower && BOOTSTRAPPED_OWNER_EMAILS.some((e) => e.toLowerCase() === lower));
+}
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
 
@@ -434,17 +443,201 @@ export async function resetUserInterests(uid: string): Promise<void> {
   });
 }
 
-export async function checkIsVerifiedAdmin(fbUser: User | null): Promise<boolean> {
-  if (!fbUser || !fbUser.emailVerified) return false;
-  if (fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
-    return true;
+export interface AdminVerificationDetails {
+  isAdmin: boolean;
+  isOwner: boolean;
+  role: 'owner' | 'admin' | 'editor' | 'moderator' | null;
+  uidDocExists: boolean;
+  emailVerified: boolean;
+  isBootstrappedEmail: boolean;
+  autoInitialized: boolean;
+  errorReason?: string;
+}
+
+export async function verifyAdminAccessDetails(
+  fbUser: User | null,
+  options?: { autoBootstrap?: boolean }
+): Promise<AdminVerificationDetails> {
+  if (!fbUser) {
+    return {
+      isAdmin: false,
+      isOwner: false,
+      role: null,
+      uidDocExists: false,
+      emailVerified: false,
+      isBootstrappedEmail: false,
+      autoInitialized: false,
+      errorReason: 'not_signed_in',
+    };
   }
+
+  const emailVerified = Boolean(fbUser.emailVerified);
+  const bootstrapped = isBootstrappedOwnerEmail(fbUser.email);
+
+  if (!emailVerified) {
+    return {
+      isAdmin: false,
+      isOwner: false,
+      role: null,
+      uidDocExists: false,
+      emailVerified: false,
+      isBootstrappedEmail: bootstrapped,
+      autoInitialized: false,
+      errorReason: 'email_unverified',
+    };
+  }
+
+  // 1. Primary check: authenticated Firebase User UID record in /AdminUsers/{uid}
   try {
-    const snap = await getDoc(doc(db, 'AdminUsers', fbUser.uid));
-    return snap.exists();
-  } catch {
-    return false;
+    const adminRef = doc(db, 'AdminUsers', fbUser.uid);
+    const snap = await getDoc(adminRef);
+    if (snap.exists()) {
+      const data = snap.data() as Record<string, any>;
+      const rawRole = String(data?.role || 'admin');
+      const role: 'owner' | 'admin' | 'editor' | 'moderator' =
+        rawRole === 'owner' || rawRole === 'editor' || rawRole === 'moderator' ? rawRole : 'admin';
+      return {
+        isAdmin: true,
+        isOwner: role === 'owner' || bootstrapped,
+        role: bootstrapped && role !== 'owner' ? 'owner' : role,
+        uidDocExists: true,
+        emailVerified: true,
+        isBootstrappedEmail: bootstrapped,
+        autoInitialized: false,
+      };
+    }
+  } catch (err: any) {
+    if (!bootstrapped) {
+      return {
+        isAdmin: false,
+        isOwner: false,
+        role: null,
+        uidDocExists: false,
+        emailVerified: true,
+        isBootstrappedEmail: false,
+        autoInitialized: false,
+        errorReason: err?.message || 'admin_lookup_denied',
+      };
+    }
   }
+
+  // 2. If AdminUsers/{uid} is missing but user is a verified bootstrapped owner, auto-initialize their UID document
+  if (bootstrapped && options?.autoBootstrap !== false) {
+    try {
+      await setDoc(doc(db, 'AdminUsers', fbUser.uid), {
+        uid: fbUser.uid,
+        email: (fbUser.email || '').trim().slice(0, 200),
+        role: 'owner',
+        addedBy: 'owner-bootstrap',
+        grantedAt: new Date().toISOString(),
+      });
+      return {
+        isAdmin: true,
+        isOwner: true,
+        role: 'owner',
+        uidDocExists: true,
+        emailVerified: true,
+        isBootstrappedEmail: true,
+        autoInitialized: true,
+      };
+    } catch (err: any) {
+      // Rules allow bootstrapped owner access; return admin privileges even if doc write failed transiently
+      return {
+        isAdmin: true,
+        isOwner: true,
+        role: 'owner',
+        uidDocExists: false,
+        emailVerified: true,
+        isBootstrappedEmail: true,
+        autoInitialized: false,
+        errorReason: err?.message || 'bootstrap_write_deferred',
+      };
+    }
+  }
+
+  if (bootstrapped) {
+    return {
+      isAdmin: true,
+      isOwner: true,
+      role: 'owner',
+      uidDocExists: false,
+      emailVerified: true,
+      isBootstrappedEmail: true,
+      autoInitialized: false,
+      errorReason: 'missing_admin_doc',
+    };
+  }
+
+  return {
+    isAdmin: false,
+    isOwner: false,
+    role: null,
+    uidDocExists: false,
+    emailVerified: true,
+    isBootstrappedEmail: false,
+    autoInitialized: false,
+    errorReason: 'missing_admin_doc',
+  };
+}
+
+export async function initializeOwnerAdminDocument(
+  fbUser: User,
+  portalToken?: string | null
+): Promise<AdminVerificationDetails & { serverVerified: boolean; serverError?: string }> {
+  let serverVerified = false;
+  let serverError: string | undefined;
+
+  if (portalToken) {
+    try {
+      const idToken = await fbUser.getIdToken(true);
+      const resp = await fetch('/api/admin/verify-owner', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${portalToken}`,
+        },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.verified) {
+        serverVerified = true;
+      } else {
+        serverError = data?.error || 'Server owner verification declined.';
+      }
+    } catch (err: any) {
+      serverError = err?.message || 'Unable to contact server owner verification endpoint.';
+    }
+  }
+
+  if (isBootstrappedOwnerEmail(fbUser.email) && fbUser.emailVerified) {
+    try {
+      await setDoc(
+        doc(db, 'AdminUsers', fbUser.uid),
+        {
+          uid: fbUser.uid,
+          email: (fbUser.email || '').trim().slice(0, 200),
+          role: 'owner',
+          addedBy: 'owner-recovery',
+          grantedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    } catch (err: any) {
+      serverError = serverError || err?.message || 'Firestore rules require AdminUsers/{uid} initialization.';
+    }
+  }
+
+  const details = await verifyAdminAccessDetails(fbUser, { autoBootstrap: false });
+  return {
+    ...details,
+    serverVerified,
+    serverError,
+  };
+}
+
+export async function checkIsVerifiedAdmin(fbUser: User | null): Promise<boolean> {
+  const details = await verifyAdminAccessDetails(fbUser, { autoBootstrap: true });
+  return details.isAdmin;
 }
 
 // ==========================================

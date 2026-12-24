@@ -332,7 +332,7 @@ export async function batchUpdateManagedStatus(
 export async function grantAdminByUid(
   uid: string,
   email: string,
-  role: 'admin' | 'editor' | 'moderator' = 'admin',
+  role: 'owner' | 'admin' | 'editor' | 'moderator' = 'admin',
   addedBy?: string
 ): Promise<void> {
   const cleanUid = sanitizeDocId(uid);

@@ -7,8 +7,11 @@ service firebase.storage {
 
     function isVerifiedAdmin() {
       return isSignedIn() &&
-        request.auth.token.email_verified == true &&
-        request.auth.token.email == 'developersabin76@gmail.com';
+        request.auth.token.email_verified == true && (
+          request.auth.token.email.lower() == 'developersabin76@gmail.com' ||
+          request.auth.token.email.lower() == 'irakozelionelsabin191@gmail.com' ||
+          request.auth.token.admin == true
+        );
     }
 
     function isValidImageUpload() {
