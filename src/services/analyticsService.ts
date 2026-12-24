@@ -213,18 +213,40 @@ export async function fetchAdminUsersBatch(
 ): Promise<{ items: AgasoUserProfile[]; lastDoc: any | null; hasMore: boolean }> {
   const safeSize = Math.max(1, Math.min(pageSize, 200));
   try {
+    // Order strictly by documentId() so Firestore never drops docs missing createdAt
+    // or fails with a missing composite index error.
     const q = cursor
-      ? query(collection(db, 'Users'), orderBy('createdAt', 'desc'), orderBy(documentId()), startAfter(cursor), limit(safeSize))
-      : query(collection(db, 'Users'), orderBy('createdAt', 'desc'), orderBy(documentId()), limit(safeSize));
+      ? query(collection(db, 'Users'), orderBy(documentId()), startAfter(cursor), limit(safeSize))
+      : query(collection(db, 'Users'), orderBy(documentId()), limit(safeSize));
     const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => normalizeUserProfile({ uid: d.id, ...d.data() }))
+      .sort((a, b) =>
+        (b.registrationDate || b.createdAt || '').localeCompare(a.registrationDate || a.createdAt || '')
+      );
     return {
-      items: snap.docs.map((d) => normalizeUserProfile({ uid: d.id, ...d.data() })),
+      items,
       lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
       hasMore: snap.docs.length === safeSize,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'Users');
     return { items: [], lastDoc: null, hasMore: false };
+  }
+}
+
+export async function fetchAdminRoleMap(): Promise<Record<string, 'admin' | 'editor' | 'moderator'>> {
+  try {
+    const snap = await getDocs(query(collection(db, 'AdminUsers'), limit(200)));
+    const map: Record<string, 'admin' | 'editor' | 'moderator'> = {};
+    snap.docs.forEach((d) => {
+      const data = d.data() as any;
+      const role = data?.role === 'editor' || data?.role === 'moderator' ? data.role : 'admin';
+      map[d.id] = role;
+    });
+    return map;
+  } catch {
+    return {};
   }
 }
 

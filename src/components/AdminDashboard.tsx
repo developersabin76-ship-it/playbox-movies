@@ -107,7 +107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRefreshData,
   onExitAdmin
 }) => {
-  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'user_analytics' | 'membership_control' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
+  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'users_access' | 'user_analytics' | 'membership_control' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
 
   // Filter state for movies list
   const [movieFilterQuery, setMovieFilterQuery] = useState('');
@@ -333,6 +333,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-800 pb-2">
         {[
           { id: 'firebase_cms', label: 'Firebase CMS', icon: Database, highlight: true },
+          { id: 'users_access', label: 'Users & Access', icon: Users, highlight: true },
           { id: 'user_analytics', label: 'User Analytics', icon: BarChart3, highlight: true },
           { id: 'membership_control', label: 'Membership Control', icon: Crown, highlight: true },
           { id: 'header_ads', label: 'Ad Studio', icon: Sparkles, highlight: true },
@@ -678,6 +679,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           TAB: FIREBASE CMS (FIRESTORE + STORAGE + ADMINS)
           ========================================== */}
       {activeTab === 'firebase_cms' && <FirebaseAdminPanel />}
+
+      {/* ==========================================
+          TAB: USERS & ACCESS GRANTS
+          ========================================== */}
+      {activeTab === 'users_access' && <AdminAnalyticsPanel usersOnlyFocus />}
 
       {/* ==========================================
           TAB: USER ANALYTICS & SESSIONS

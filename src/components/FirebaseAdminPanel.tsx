@@ -18,6 +18,10 @@ import {
   Clock,
   DownloadCloud,
   Radio,
+  Crown,
+  ShieldOff,
+  UserCheck,
+  Ban,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -41,6 +45,9 @@ import {
   fetchLiveApiItemsForCollection,
 } from '../services/apiCatalogBridge';
 import { findMovieByTmdbId } from '../services/firestoreMovieService';
+import { fetchAdminRoleMap, updateUserMembershipAdmin } from '../services/analyticsService';
+
+const PRIMARY_ADMIN_EMAIL = 'developersabin76@gmail.com';
 
 const COLLECTIONS: Array<{ id: ManagedCollectionName; label: string }> = [
   { id: 'movies', label: 'Movies' },
@@ -122,20 +129,26 @@ export const FirebaseAdminPanel: React.FC = () => {
   const [isBulkImporting, setIsBulkImporting] = useState(false);
   const [importingFromApiLabel, setImportingFromApiLabel] = useState<string | null>(null);
 
-  // Admin grant form
+  // Admin grant form & inline user access state
   const [newAdminUid, setNewAdminUid] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'admin' | 'editor' | 'moderator'>('admin');
+  const [adminRolesMap, setAdminRolesMap] = useState<Record<string, 'admin' | 'editor' | 'moderator'>>({});
+  const [grantBusyUid, setGrantBusyUid] = useState<string | null>(null);
 
   const loadStats = useCallback(async () => {
     if (!isAdmin) return;
     const keys = KPI_COLLECTIONS.map((s) => s.k);
-    const counts = await Promise.all(keys.map((k) => fetchCollectionCount(k)));
+    const [counts, roleMap] = await Promise.all([
+      Promise.all(keys.map((k) => fetchCollectionCount(k))),
+      fetchAdminRoleMap(),
+    ]);
     const next: Record<string, number> = {};
     keys.forEach((k, i) => {
       next[k] = counts[i];
     });
     setStats(next);
+    setAdminRolesMap(roleMap);
     setLastSyncedAt(new Date().toLocaleTimeString());
   }, [isAdmin]);
 
@@ -155,11 +168,24 @@ export const FirebaseAdminPanel: React.FC = () => {
       setIsLoading(true);
       setNotice(null);
       try {
-        const res = await fetchCollectionPage(selectedCol, 30, reset ? undefined : lastDoc);
-        setItems((prev) => (reset ? res.items : [...prev, ...res.items]));
+        const pageLimit = selectedCol === 'Users' ? 100 : 30;
+        const res = await fetchCollectionPage(selectedCol, pageLimit, reset ? undefined : lastDoc);
+        const fetchedItems =
+          selectedCol === 'Users'
+            ? [...res.items].sort((a, b) =>
+                String(b.registrationDate || b.createdAt || '').localeCompare(
+                  String(a.registrationDate || a.createdAt || '')
+                )
+              )
+            : res.items;
+        setItems((prev) => (reset ? fetchedItems : [...prev, ...fetchedItems]));
         setLastDoc(res.lastDoc);
         setHasMore(res.hasMore);
         setLastSyncedAt(new Date().toLocaleTimeString());
+        if (selectedCol === 'Users' || selectedCol === 'AdminUsers') {
+          const roleMap = await fetchAdminRoleMap();
+          setAdminRolesMap(roleMap);
+        }
       } catch (err: any) {
         setNotice({ type: 'err', text: err?.message || `Unable to load ${selectedCol}` });
       } finally {
@@ -852,6 +878,80 @@ export const FirebaseAdminPanel: React.FC = () => {
     }
   };
 
+  const handleToggleUserPlan = async (it: any) => {
+    const uid = it.uid || it.id;
+    const nextPlan = it.membershipType === 'PLUS' ? 'FREE' : 'PLUS';
+    setGrantBusyUid(uid);
+    setNotice(null);
+    try {
+      await updateUserMembershipAdmin(uid, { membershipType: nextPlan, membershipStatus: 'ACTIVE' });
+      setItems((prev) =>
+        prev.map((row) =>
+          (row.uid || row.id) === uid ? { ...row, membershipType: nextPlan, membershipStatus: 'ACTIVE' } : row
+        )
+      );
+      setNotice({ type: 'ok', text: `${it.displayName || it.email || uid} updated to PLAYBOX ${nextPlan}.` });
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'Failed to update user membership.' });
+    } finally {
+      setGrantBusyUid(null);
+    }
+  };
+
+  const handleToggleUserAdmin = async (it: any) => {
+    const uid = it.uid || it.id;
+    const isPrimary = String(it.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    if (isPrimary) {
+      setNotice({ type: 'err', text: 'Primary administrator cannot be revoked.' });
+      return;
+    }
+    const isCurrentlyAdmin = Boolean(adminRolesMap[uid]);
+    setGrantBusyUid(uid);
+    setNotice(null);
+    try {
+      if (isCurrentlyAdmin) {
+        await revokeAdminByUid(uid);
+        setAdminRolesMap((prev) => {
+          const next = { ...prev };
+          delete next[uid];
+          return next;
+        });
+        setNotice({ type: 'ok', text: `Revoked Admin access from ${it.displayName || it.email || uid}.` });
+      } else {
+        await grantAdminByUid(uid, String(it.email || ''), 'admin', firebaseUser?.uid);
+        setAdminRolesMap((prev) => ({ ...prev, [uid]: 'admin' }));
+        setNotice({ type: 'ok', text: `Granted Admin access to ${it.displayName || it.email || uid}.` });
+      }
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'Failed to update admin access.' });
+    } finally {
+      setGrantBusyUid(null);
+    }
+  };
+
+  const handleToggleUserStatus = async (it: any) => {
+    const uid = it.uid || it.id;
+    const isPrimary = String(it.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    if (isPrimary) {
+      setNotice({ type: 'err', text: 'Primary administrator cannot be suspended.' });
+      return;
+    }
+    const nextStatus = it.accountStatus === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    setGrantBusyUid(uid);
+    setNotice(null);
+    try {
+      await updateUserMembershipAdmin(uid, { accountStatus: nextStatus });
+      setItems((prev) =>
+        prev.map((row) => ((row.uid || row.id) === uid ? { ...row, accountStatus: nextStatus } : row))
+      );
+      setNotice({ type: 'ok', text: `${it.displayName || it.email || uid} marked ${nextStatus}.` });
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'Failed to update account status.' });
+    } finally {
+      setGrantBusyUid(null);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setIsDeleting(true);
@@ -1409,8 +1509,16 @@ export const FirebaseAdminPanel: React.FC = () => {
                   const rowId = it.id || it.uid;
                   const imgSrc = it.posterUrl || it.logo || it.thumbnail || it.imageUrl || it.photoURL || '';
                   const rowTitle = it.title || it.name || it.displayName || it.subject || it.email || rowId;
-                  const rowOrigin =
-                    it.source || (String(rowId).startsWith('mov_tmdb_') || String(rowId).startsWith('ser_tmdb_') || it.tmdbId ? 'tmdb' : 'manual');
+                  const isUserCol = selectedCol === 'Users';
+                  const isUserPrimary = isUserCol && String(it.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+                  const isUserAdmin = isUserCol && (isUserPrimary || Boolean(adminRolesMap[rowId]));
+                  const isUserPlus = isUserCol && it.membershipType === 'PLUS';
+                  const isUserSuspended = isUserCol && it.accountStatus === 'SUSPENDED';
+                  const rowOrigin = isUserCol
+                    ? it.authProvider === 'google'
+                      ? 'google'
+                      : 'email'
+                    : it.source || (String(rowId).startsWith('mov_tmdb_') || String(rowId).startsWith('ser_tmdb_') || it.tmdbId ? 'tmdb' : 'manual');
                   const rowStatus =
                     it.status ||
                     it.accountStatus ||
@@ -1433,6 +1541,7 @@ export const FirebaseAdminPanel: React.FC = () => {
                             <img
                               src={imgSrc}
                               alt=""
+                              referrerPolicy="no-referrer"
                               className="w-9 h-12 rounded-lg object-cover border border-white/10 shrink-0 bg-slate-950"
                               onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = 'none';
@@ -1444,7 +1553,19 @@ export const FirebaseAdminPanel: React.FC = () => {
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="font-bold text-white truncate max-w-[230px]">{rowTitle}</p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-white truncate max-w-[230px]">{rowTitle}</p>
+                              {isUserAdmin && (
+                                <span className="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/50 text-violet-200 text-[9px] font-black uppercase">
+                                  Admin
+                                </span>
+                              )}
+                              {isUserPlus && (
+                                <span className="px-1.5 py-0.5 rounded bg-purple-500/25 border border-purple-400/50 text-purple-200 text-[9px] font-black uppercase">
+                                  PLUS
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[10px] text-slate-400 truncate max-w-[230px]">
                               {selectedCol === 'movies'
                                 ? `${it.year || ''} ${it.quality ? `· ${it.quality}` : ''} ${it.type_category ? `· ${it.type_category}` : ''}`
@@ -1480,6 +1601,56 @@ export const FirebaseAdminPanel: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                        {isUserCol && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={grantBusyUid === rowId}
+                              onClick={() => handleToggleUserPlan(it)}
+                              className={`px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                                isUserPlus
+                                  ? 'bg-white/5 hover:bg-white/15 border-white/15 text-slate-200'
+                                  : 'bg-purple-500/20 hover:bg-purple-500/35 border-purple-400/50 text-purple-200'
+                              }`}
+                              title={isUserPlus ? 'Set FREE plan' : 'Grant PLAYBOX PLUS'}
+                            >
+                              <Crown className="w-3 h-3" />
+                              {isUserPlus ? 'Set FREE' : 'Grant PLUS'}
+                            </button>
+                            {!isUserPrimary && (
+                              <button
+                                type="button"
+                                disabled={grantBusyUid === rowId}
+                                onClick={() => handleToggleUserAdmin(it)}
+                                className={`px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                                  isUserAdmin
+                                    ? 'bg-violet-500/25 hover:bg-rose-500/25 border-violet-400/50 text-violet-100'
+                                    : 'bg-cyan-500/15 hover:bg-cyan-500/30 border-cyan-400/45 text-cyan-200'
+                                }`}
+                                title={isUserAdmin ? 'Revoke Admin' : 'Grant Admin'}
+                              >
+                                {isUserAdmin ? <ShieldOff className="w-3 h-3" /> : <Shield className="w-3 h-3" />}
+                                {isUserAdmin ? 'Revoke Admin' : 'Grant Admin'}
+                              </button>
+                            )}
+                            {!isUserPrimary && (
+                              <button
+                                type="button"
+                                disabled={grantBusyUid === rowId}
+                                onClick={() => handleToggleUserStatus(it)}
+                                className={`px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                                  isUserSuspended
+                                    ? 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400/50 text-emerald-200'
+                                    : 'bg-amber-500/15 hover:bg-amber-500/30 border-amber-400/45 text-amber-200'
+                                }`}
+                                title={isUserSuspended ? 'Activate User' : 'Suspend User'}
+                              >
+                                {isUserSuspended ? <UserCheck className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                                {isUserSuspended ? 'Activate' : 'Suspend'}
+                              </button>
+                            )}
+                          </>
+                        )}
                         <button
                           onClick={() => setPreviewItem(it)}
                           className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer"
@@ -1505,15 +1676,17 @@ export const FirebaseAdminPanel: React.FC = () => {
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        <button
-                          onClick={() =>
-                            setDeleteTarget({ id: rowId, label: String(rowTitle), paths: pathsToClean })
-                          }
-                          className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/35 text-rose-300 cursor-pointer"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {!isUserPrimary && (
+                          <button
+                            onClick={() =>
+                              setDeleteTarget({ id: rowId, label: String(rowTitle), paths: pathsToClean })
+                            }
+                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/35 text-rose-300 cursor-pointer"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Sparkles,
   Trophy,
@@ -8,9 +8,10 @@ import {
   Sliders,
   Play,
   ArrowRight,
-  LogIn,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { signInWithGoogleAccount } from '../services/firebaseUserService';
 import { TMDB_GENRE_MAP } from '../data/personalizationOptions';
 import {
   TmdbItem,
@@ -49,7 +50,8 @@ export const PersonalizedHomeShelf: React.FC<PersonalizedHomeShelfProps> = ({
   onOpenMatchId,
   onOpenMatches,
 }) => {
-  const { firebaseUser, profile, openAuthModal, openOnboarding, dismissRecommendation } = useAuth();
+  const { firebaseUser, profile, openAuthModal, openOnboarding, dismissRecommendation, refreshUserState } = useAuth();
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const dismissedSet = useMemo(
     () => new Set(profile?.dismissedRecommendationIds || []),
@@ -169,6 +171,18 @@ export const PersonalizedHomeShelf: React.FC<PersonalizedHomeShelfProps> = ({
 
   // Guest CTA banner (non-blocking, preserves full public homepage)
   if (!firebaseUser || !profile) {
+    const handleQuickGoogle = async () => {
+      setGoogleBusy(true);
+      try {
+        const res = await signInWithGoogleAccount();
+        await refreshUserState(res.user);
+      } catch {
+        openAuthModal('login');
+      } finally {
+        setGoogleBusy(false);
+      }
+    };
+
     return (
       <section className="rounded-3xl ag-glass-blue p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-sky-500/35">
         <div className="flex items-center gap-3.5">
@@ -180,24 +194,28 @@ export const PersonalizedHomeShelf: React.FC<PersonalizedHomeShelfProps> = ({
               Personalize Your PLAYBOX Experience
             </h2>
             <p className="text-xs text-slate-300 mt-0.5">
-              Sign in with Google or email to sync watchlists, follow your football teams, and get tailored movie &amp; radio picks.
+              Continue with Google in one click to sync watchlists, follow your teams, and save your account.
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+        <div className="flex items-center shrink-0 w-full sm:w-auto">
           <button
             type="button"
-            onClick={() => openAuthModal('login')}
-            className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={googleBusy}
+            onClick={handleQuickGoogle}
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold inline-flex items-center justify-center gap-2.5 shadow-lg cursor-pointer whitespace-nowrap disabled:opacity-60"
           >
-            <LogIn className="w-3.5 h-3.5" /> Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => openAuthModal('register')}
-            className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white text-xs font-bold shadow-[0_0_20px_rgba(99,102,241,0.4)] cursor-pointer whitespace-nowrap"
-          >
-            Create Account
+            {googleBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin text-slate-900 shrink-0" />
+            ) : (
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z" />
+                <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z" />
+                <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+              </svg>
+            )}
+            <span>{googleBusy ? 'Connecting...' : 'Continue with Google'}</span>
           </button>
         </div>
       </section>

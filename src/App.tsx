@@ -69,6 +69,7 @@ export default function App() {
   const {
     firebaseUser,
     profile: authProfile,
+    isAdmin,
     toggleWatchlist: syncCloudWatchlist,
     recordViewingProgress: syncCloudProgress,
   } = useAuth();
@@ -291,17 +292,33 @@ export default function App() {
     ...series.filter((s) => watchlist.includes(s.id))
   ], [movies, series, watchlist]);
 
-  // Reflect signed-in Firebase profile in header/mobile user displays without breaking guest state
+  // Reflect signed-in Firebase profile & admin-granted tier in header/mobile displays
   const effectiveUser: UserProfile = useMemo(() => {
     if (!firebaseUser) return user;
+    const isPlus = authProfile?.membershipType === 'PLUS' && authProfile?.accountStatus !== 'SUSPENDED';
     return {
       ...user,
       id: firebaseUser.uid,
       name: authProfile?.displayName || firebaseUser.displayName || user.name,
       email: firebaseUser.email || user.email,
-      avatar: authProfile?.photoURL || firebaseUser.photoURL || user.avatar,
+      avatarUrl: authProfile?.photoURL || firebaseUser.photoURL || user.avatarUrl,
+      role: isAdmin ? 'ADMIN' : 'USER',
+      ...(isPlus
+        ? {
+            subscription: {
+              id: `plus_${firebaseUser.uid}`,
+              userId: firebaseUser.uid,
+              planId: 'plus',
+              planName: 'PLAYBOX PLUS',
+              status: 'ACTIVE' as const,
+              startDate: authProfile?.registrationDate || new Date().toISOString(),
+              expiryDate: '2099-12-31T23:59:59.000Z',
+              paymentMethod: 'FREE_TRIAL' as const,
+            },
+          }
+        : {}),
     };
-  }, [firebaseUser, authProfile, user]);
+  }, [firebaseUser, authProfile, isAdmin, user]);
 
   return (
     <div className="relative min-h-screen bg-[#090d18] text-slate-100 font-sans selection:bg-[#7c94ff] selection:text-slate-950 overflow-x-clip flex flex-col select-none rwanda-ambient-bg">

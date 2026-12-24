@@ -184,10 +184,12 @@ export function formatAuthError(err: any): string {
       return 'An account already exists with this email using another sign-in method. Sign in first, then link your accounts in Settings.';
     case 'auth/requires-recent-login':
       return 'Please sign out and sign back in before performing this security action.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not yet authorized in Firebase Console → Authentication → Settings → Authorized domains.';
+    case 'auth/unauthorized-domain': {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return `Google Sign-In is blocked on "${host}" because it is not listed under Firebase Console → Authentication → Settings → Authorized domains.`;
+    }
     default:
-      return err?.message || 'Authentication failed. Please try again.';
+      return err?.message || 'Google Sign-In failed. Please try again.';
   }
 }
 
@@ -331,7 +333,7 @@ export async function ensureUserProfileDocument(
     favoriteRadioStations: [],
     newsInterests: [],
     dismissedRecommendationIds: [],
-    onboardingCompleted: false,
+    onboardingCompleted: true,
     accountStatus: 'ACTIVE',
     registrationDate: now,
     lastSeen: now,
@@ -458,15 +460,33 @@ export async function signInWithGoogleAccount(): Promise<{
     const existing = await fetchUserProfile(cred.user.uid);
     if (existing) {
       const now = new Date().toISOString();
-      updateDoc(doc(db, 'Users', cred.user.uid), {
+      const freshDisplayName = (cred.user.displayName || existing.displayName || 'PLAYBOX Member')
+        .trim()
+        .slice(0, 100);
+      const freshPhoto =
+        !existing.photoStoragePath && cred.user.photoURL
+          ? sanitizeSafeUrl(cred.user.photoURL)
+          : existing.photoURL;
+      const patch: Record<string, any> = {
         lastSeen: now,
         updatedAt: now,
-        authProvider: detectAuthProvider(cred.user),
-      }).catch(() => {});
+        authProvider: 'google',
+        displayName: freshDisplayName,
+      };
+      if (freshPhoto) {
+        patch.photoURL = freshPhoto;
+      }
+      updateDoc(doc(db, 'Users', cred.user.uid), patch).catch(() => {});
       return {
         user: cred.user,
-        profile: { ...existing, lastSeen: now },
-        isNewProfile: !existing.onboardingCompleted,
+        profile: {
+          ...existing,
+          displayName: freshDisplayName,
+          photoURL: freshPhoto || existing.photoURL,
+          lastSeen: now,
+          authProvider: 'google',
+        },
+        isNewProfile: false,
       };
     }
     const created = await ensureUserProfileDocument(cred.user, { skipExistenceCheck: true });

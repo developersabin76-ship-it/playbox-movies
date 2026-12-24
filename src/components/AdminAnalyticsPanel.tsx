@@ -14,18 +14,27 @@ import {
   Monitor,
   Smartphone,
   Tablet,
+  Shield,
+  ShieldOff,
+  Ban,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AgasoUserProfile } from '../services/firebaseUserService';
 import { UserSessionRecord } from '../types';
 import {
   fetchAdminUsersBatch,
+  fetchAdminRoleMap,
   fetchRecentUserSessions,
   fetchServerSectionAnalytics,
   formatDurationSeconds,
   ServerAnalyticsSummary,
   updateUserMembershipAdmin,
 } from '../services/analyticsService';
+import { grantAdminByUid, revokeAdminByUid } from '../services/firebaseCatalogService';
+
+const PRIMARY_ADMIN_EMAIL = 'developersabin76@gmail.com';
 
 type SortField = 'createdAt' | 'lastSeen' | 'totalActiveSeconds' | 'displayName';
 
@@ -42,15 +51,21 @@ const SECTION_LABELS: Record<string, string> = {
   account: 'Account',
 };
 
-export const AdminAnalyticsPanel: React.FC = () => {
-  const { isAdmin } = useAuth();
+interface AdminAnalyticsPanelProps {
+  usersOnlyFocus?: boolean;
+}
+
+export const AdminAnalyticsPanel: React.FC<AdminAnalyticsPanelProps> = ({ usersOnlyFocus = false }) => {
+  const { firebaseUser, isAdmin } = useAuth();
   const [users, setUsers] = useState<AgasoUserProfile[]>([]);
+  const [adminRolesMap, setAdminRolesMap] = useState<Record<string, 'admin' | 'editor' | 'moderator'>>({});
   const [usersCursor, setUsersCursor] = useState<any | null>(null);
   const [hasMoreUsers, setHasMoreUsers] = useState(false);
   const [sessions, setSessions] = useState<UserSessionRecord[]>([]);
   const [serverStats, setServerStats] = useState<ServerAnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Filters & Table Pagination
   const [queryText, setQueryText] = useState('');
@@ -60,7 +75,7 @@ export const AdminAnalyticsPanel: React.FC = () => {
   const [sortField, setSortField] = useState<SortField>('createdAt');
   const [sortAsc, setSortAsc] = useState(false);
   const [page, setPage] = useState(1);
-  const PAGE_SIZE = 12;
+  const PAGE_SIZE = usersOnlyFocus ? 20 : 12;
 
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
@@ -68,16 +83,18 @@ export const AdminAnalyticsPanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [usersBatch, recentSess, srv] = await Promise.all([
+      const [usersBatch, recentSess, srv, roleMap] = await Promise.all([
         fetchAdminUsersBatch(150),
-        fetchRecentUserSessions(250),
-        fetchServerSectionAnalytics(),
+        usersOnlyFocus ? Promise.resolve([] as UserSessionRecord[]) : fetchRecentUserSessions(250),
+        usersOnlyFocus ? Promise.resolve(null) : fetchServerSectionAnalytics(),
+        fetchAdminRoleMap(),
       ]);
       setUsers(usersBatch.items);
       setUsersCursor(usersBatch.lastDoc);
       setHasMoreUsers(usersBatch.hasMore);
       setSessions(recentSess);
       setServerStats(srv);
+      setAdminRolesMap(roleMap);
     } catch (err: any) {
       setError(err?.message || 'Failed to load analytics data.');
     } finally {
@@ -107,13 +124,79 @@ export const AdminAnalyticsPanel: React.FC = () => {
   const handleToggleMembership = async (u: AgasoUserProfile) => {
     const nextPlan = u.membershipType === 'PLUS' ? 'FREE' : 'PLUS';
     setBusyUid(u.uid);
+    setActionNotice(null);
     try {
       await updateUserMembershipAdmin(u.uid, { membershipType: nextPlan, membershipStatus: 'ACTIVE' });
       setUsers((prev) =>
-        prev.map((item) => (item.uid === u.uid ? { ...item, membershipType: nextPlan } : item))
+        prev.map((item) => (item.uid === u.uid ? { ...item, membershipType: nextPlan, membershipStatus: 'ACTIVE' } : item))
       );
+      setActionNotice({
+        type: 'ok',
+        text: `${u.displayName || u.email || u.uid} is now on PLAYBOX ${nextPlan}.`,
+      });
     } catch (err: any) {
-      setError(err?.message || 'Could not update user plan.');
+      setActionNotice({ type: 'err', text: err?.message || 'Could not update user plan.' });
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleToggleAdmin = async (u: AgasoUserProfile) => {
+    const isPrimary = (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    if (isPrimary) {
+      setActionNotice({ type: 'err', text: 'Primary administrator account cannot be revoked.' });
+      return;
+    }
+    const currentlyAdmin = Boolean(adminRolesMap[u.uid]);
+    setBusyUid(u.uid);
+    setActionNotice(null);
+    try {
+      if (currentlyAdmin) {
+        await revokeAdminByUid(u.uid);
+        setAdminRolesMap((prev) => {
+          const next = { ...prev };
+          delete next[u.uid];
+          return next;
+        });
+        setActionNotice({
+          type: 'ok',
+          text: `Revoked Admin access from ${u.displayName || u.email || u.uid}.`,
+        });
+      } else {
+        await grantAdminByUid(u.uid, u.email || '', 'admin', firebaseUser?.uid);
+        setAdminRolesMap((prev) => ({ ...prev, [u.uid]: 'admin' }));
+        setActionNotice({
+          type: 'ok',
+          text: `Granted Admin access to ${u.displayName || u.email || u.uid}.`,
+        });
+      }
+    } catch (err: any) {
+      setActionNotice({ type: 'err', text: err?.message || 'Could not update admin access.' });
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleToggleAccountStatus = async (u: AgasoUserProfile) => {
+    const isPrimary = (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    if (isPrimary) {
+      setActionNotice({ type: 'err', text: 'Primary administrator account cannot be suspended.' });
+      return;
+    }
+    const nextStatus = u.accountStatus === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    setBusyUid(u.uid);
+    setActionNotice(null);
+    try {
+      await updateUserMembershipAdmin(u.uid, { accountStatus: nextStatus });
+      setUsers((prev) =>
+        prev.map((item) => (item.uid === u.uid ? { ...item, accountStatus: nextStatus } : item))
+      );
+      setActionNotice({
+        type: 'ok',
+        text: `${u.displayName || u.email || u.uid} marked ${nextStatus}.`,
+      });
+    } catch (err: any) {
+      setActionNotice({ type: 'err', text: err?.message || 'Could not update account status.' });
     } finally {
       setBusyUid(null);
     }
@@ -158,6 +241,8 @@ export const AdminAnalyticsPanel: React.FC = () => {
     }
 
     const totalUsers = users.length;
+    const plusUsers = users.filter((u) => u.membershipType === 'PLUS').length;
+    const adminCount = Object.keys(adminRolesMap).length + (users.some((u) => (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL && !adminRolesMap[u.uid]) ? 1 : 0);
     const onboardingPct = totalUsers > 0 ? Math.round((onboarded / totalUsers) * 100) : 0;
 
     // 14-day registration trend
@@ -182,6 +267,8 @@ export const AdminAnalyticsPanel: React.FC = () => {
 
     return {
       totalUsers,
+      plusUsers,
+      adminCount,
       regToday,
       regWeek,
       regMonth,
@@ -196,7 +283,7 @@ export const AdminAnalyticsPanel: React.FC = () => {
       deviceCounts,
       avgSessionSeconds,
     };
-  }, [users, sessions]);
+  }, [users, sessions, adminRolesMap]);
 
   const userLookup = useMemo(() => {
     const map = new Map<string, AgasoUserProfile>();
@@ -268,11 +355,19 @@ export const AdminAnalyticsPanel: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-cyan-400" />
-            <span>PLAYBOX User &amp; Platform Analytics</span>
+            {usersOnlyFocus ? (
+              <Users className="w-5 h-5 text-cyan-400" />
+            ) : (
+              <BarChart3 className="w-5 h-5 text-cyan-400" />
+            )}
+            <span>
+              {usersOnlyFocus ? 'Users & Access Control' : 'PLAYBOX User & Platform Analytics'}
+            </span>
           </h2>
           <p className="text-xs text-slate-400">
-            Real-time registrations, active sessions, section engagement &amp; membership mix
+            {usersOnlyFocus
+              ? 'View every user who signed in with Google and grant PLAYBOX PLUS, Admin roles, or account access in one click'
+              : 'Real-time registrations, active sessions, section engagement & membership mix'}
           </p>
         </div>
 
@@ -281,7 +376,7 @@ export const AdminAnalyticsPanel: React.FC = () => {
           onClick={loadAnalytics}
           className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh Analytics
+          <RefreshCw className="w-3.5 h-3.5" /> {usersOnlyFocus ? 'Refresh Users' : 'Refresh Analytics'}
         </button>
       </div>
 
@@ -292,37 +387,85 @@ export const AdminAnalyticsPanel: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        {[
-          { label: 'Total Users', value: kpis.totalUsers, sub: hasMoreUsers ? 'Load more below' : 'Registered', color: 'text-white' },
-          { label: 'New Today', value: kpis.regToday, sub: `${kpis.regWeek} this week`, color: 'text-cyan-300' },
-          { label: 'New (30 Days)', value: kpis.regMonth, sub: `${kpis.onboardingPct}% onboarded`, color: 'text-blue-300' },
-          { label: 'DAU (24h)', value: kpis.dau, sub: `WAU: ${kpis.wau}`, color: 'text-emerald-300' },
-          { label: 'Avg Session', value: formatDurationSeconds(kpis.avgSessionSeconds), sub: `${sessions.length} recent sessions`, color: 'text-purple-300' },
-          {
-            label: 'Section Visits (30d)',
-            value: serverStats?.totalHits || 0,
-            sub: `${serverStats?.totalAuthHits || 0} auth · ${serverStats?.totalGuestHits || 0} guest`,
-            color: 'text-sky-300',
-          },
-        ].map((card) => (
-          <div
-            key={card.label}
-            className="p-4 rounded-2xl bg-[#050915] border border-white/10 space-y-1"
-          >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-              {card.label}
-            </span>
-            <span className={`text-2xl font-black font-mono tabular-nums block ${card.color}`}>
-              {card.value.toLocaleString()}
-            </span>
-            <span className="text-[11px] text-slate-400 block truncate">{card.sub}</span>
+      {actionNotice && (
+        <div
+          className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-2 ${
+            actionNotice.type === 'ok'
+              ? 'bg-emerald-950/55 border-emerald-500/45 text-emerald-200'
+              : 'bg-rose-950/55 border-rose-500/45 text-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {actionNotice.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            )}
+            <span>{actionNotice.text}</span>
           </div>
-        ))}
-      </div>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* KPI Strip */}
+      {usersOnlyFocus ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[
+            { label: 'Total Users', value: kpis.totalUsers, sub: `${kpis.regToday} joined today`, color: 'text-white' },
+            { label: 'Google Sign-Ins', value: kpis.googleUsers, sub: '1-tap verified emails', color: 'text-cyan-300' },
+            { label: 'PLAYBOX PLUS', value: kpis.plusUsers, sub: `${kpis.totalUsers - kpis.plusUsers} on FREE tier`, color: 'text-purple-300' },
+            { label: 'Admins', value: kpis.adminCount, sub: 'Full dashboard access', color: 'text-emerald-300' },
+          ].map((card) => (
+            <div key={card.label} className="p-4 rounded-2xl bg-[#050915] border border-white/10 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                {card.label}
+              </span>
+              <span className={`text-2xl font-black font-mono tabular-nums block ${card.color}`}>
+                {card.value.toLocaleString()}
+              </span>
+              <span className="text-[11px] text-slate-400 block truncate">{card.sub}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          {[
+            { label: 'Total Users', value: kpis.totalUsers, sub: hasMoreUsers ? 'Load more below' : 'Registered', color: 'text-white' },
+            { label: 'New Today', value: kpis.regToday, sub: `${kpis.regWeek} this week`, color: 'text-cyan-300' },
+            { label: 'New (30 Days)', value: kpis.regMonth, sub: `${kpis.onboardingPct}% onboarded`, color: 'text-blue-300' },
+            { label: 'DAU (24h)', value: kpis.dau, sub: `WAU: ${kpis.wau}`, color: 'text-emerald-300' },
+            { label: 'Avg Session', value: formatDurationSeconds(kpis.avgSessionSeconds), sub: `${sessions.length} recent sessions`, color: 'text-purple-300' },
+            {
+              label: 'Section Visits (30d)',
+              value: serverStats?.totalHits || 0,
+              sub: `${serverStats?.totalAuthHits || 0} auth · ${serverStats?.totalGuestHits || 0} guest`,
+              color: 'text-sky-300',
+            },
+          ].map((card) => (
+            <div
+              key={card.label}
+              className="p-4 rounded-2xl bg-[#050915] border border-white/10 space-y-1"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                {card.label}
+              </span>
+              <span className={`text-2xl font-black font-mono tabular-nums block ${card.color}`}>
+                {card.value.toLocaleString()}
+              </span>
+              <span className="text-[11px] text-slate-400 block truncate">{card.sub}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Charts Grid: Section Popularity + Registration Breakdown */}
+      {!usersOnlyFocus && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Section Engagement Chart */}
         <section className="lg:col-span-7 p-5 rounded-3xl bg-[#050915] border border-white/10 space-y-4">
@@ -475,9 +618,10 @@ export const AdminAnalyticsPanel: React.FC = () => {
           </div>
         </section>
       </div>
+      )}
 
       {/* Daily Traffic Trend from SQLite */}
-      {serverStats && serverStats.daily && serverStats.daily.length > 0 && (
+      {!usersOnlyFocus && serverStats && serverStats.daily && serverStats.daily.length > 0 && (
         <section className="p-5 rounded-3xl bg-[#050915] border border-white/10 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold text-white">Daily Platform Traffic Trend</h3>
@@ -551,7 +695,7 @@ export const AdminAnalyticsPanel: React.FC = () => {
             >
               <option value="ALL">All Sign-In Methods</option>
               <option value="google">Google</option>
-              <option value="password">Email/Password</option>
+              <option value="password">Email</option>
             </select>
 
             <select
@@ -623,12 +767,16 @@ export const AdminAnalyticsPanel: React.FC = () => {
                     Active Time <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="py-2.5 px-3 text-right">Admin Plan Action</th>
+                <th className="py-2.5 px-3 text-right">Grant &amp; Access Controls</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {pagedUsers.map((u) => {
                 const isPlus = u.membershipType === 'PLUS';
+                const isPrimary = (u.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
+                const isUserAdmin = isPrimary || Boolean(adminRolesMap[u.uid]);
+                const isSuspended = u.accountStatus === 'SUSPENDED';
+                const isBusy = busyUid === u.uid;
                 return (
                   <tr key={u.uid} className="hover:bg-white/[0.02]">
                     <td className="py-3 px-3">
@@ -646,12 +794,26 @@ export const AdminAnalyticsPanel: React.FC = () => {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <p className="font-bold text-white truncate max-w-[180px]">{u.displayName}</p>
-                          <p className="text-[11px] text-slate-400 truncate max-w-[200px]">{u.email}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-white truncate max-w-[180px]">{u.displayName}</p>
+                            {isUserAdmin && (
+                              <span className="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/50 text-violet-200 text-[9px] font-extrabold uppercase">
+                                Admin
+                              </span>
+                            )}
+                            {isSuspended && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[9px] font-extrabold uppercase">
+                                Suspended
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400 truncate max-w-[220px]">{u.email}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-slate-300 capitalize">{u.authProvider || 'email'}</td>
+                    <td className="py-3 px-3 text-slate-300 capitalize">
+                      {u.authProvider === 'google' ? 'Google' : 'Email'}
+                    </td>
                     <td className="py-3 px-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 ${
@@ -673,19 +835,54 @@ export const AdminAnalyticsPanel: React.FC = () => {
                     <td className="py-3 px-3 font-mono text-[11px] text-emerald-300 tabular-nums">
                       {formatDurationSeconds(u.totalActiveSeconds || 0)}
                     </td>
-                    <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
-                        disabled={busyUid === u.uid}
-                        onClick={() => handleToggleMembership(u)}
-                        className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/15 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                      >
-                        {busyUid === u.uid
-                          ? 'Saving...'
-                          : isPlus
-                          ? 'Set FREE'
-                          : 'Grant PLUS'}
-                      </button>
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleToggleMembership(u)}
+                          className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                            isPlus
+                              ? 'bg-white/5 hover:bg-white/15 border-white/15 text-slate-200'
+                              : 'bg-purple-500/20 hover:bg-purple-500/35 border-purple-400/50 text-purple-200'
+                          }`}
+                        >
+                          <Crown className="w-3 h-3" />
+                          <span>{isBusy ? 'Saving...' : isPlus ? 'Set FREE' : 'Grant PLUS'}</span>
+                        </button>
+
+                        {!isPrimary && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleAdmin(u)}
+                            className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                              isUserAdmin
+                                ? 'bg-violet-500/25 hover:bg-rose-500/25 border-violet-400/50 text-violet-100'
+                                : 'bg-cyan-500/15 hover:bg-cyan-500/30 border-cyan-400/45 text-cyan-200'
+                            }`}
+                          >
+                            {isUserAdmin ? <ShieldOff className="w-3 h-3" /> : <Shield className="w-3 h-3" />}
+                            <span>{isUserAdmin ? 'Revoke Admin' : 'Grant Admin'}</span>
+                          </button>
+                        )}
+
+                        {!isPrimary && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleAccountStatus(u)}
+                            className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                              isSuspended
+                                ? 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400/50 text-emerald-200'
+                                : 'bg-rose-500/15 hover:bg-rose-500/30 border-rose-500/40 text-rose-200'
+                            }`}
+                          >
+                            {isSuspended ? <UserCheck className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                            <span>{isSuspended ? 'Activate' : 'Suspend'}</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -731,6 +928,7 @@ export const AdminAnalyticsPanel: React.FC = () => {
       </section>
 
       {/* Session Tracking Logs */}
+      {!usersOnlyFocus && (
       <section className="p-5 rounded-3xl bg-[#050915] border border-white/10 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
@@ -804,6 +1002,7 @@ export const AdminAnalyticsPanel: React.FC = () => {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 };

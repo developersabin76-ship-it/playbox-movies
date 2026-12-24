@@ -34,7 +34,7 @@ import {
   sendVerificationEmailToCurrentUser,
   sendPasswordReset,
   linkGoogleToCurrentUser,
-  linkEmailPasswordToCurrentUser,
+  signInWithGoogleAccount,
   resetUserInterests,
   submitUserFeedbackDoc,
 } from '../services/firebaseUserService';
@@ -65,7 +65,6 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
     loadMoreWatchlist,
     loadMoreFavorites,
     loadMoreHistory,
-    openAuthModal,
     openOnboarding,
     refreshUserState,
     signOut,
@@ -89,8 +88,6 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [linkEmail, setLinkEmail] = useState(firebaseUser?.email || '');
-  const [linkPassword, setLinkPassword] = useState('');
   const [fbSubject, setFbSubject] = useState('');
   const [fbMessage, setFbMessage] = useState('');
 
@@ -107,8 +104,7 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
       setPreferredLanguage(profile.preferredLanguage || 'English');
       setContentLanguage(profile.contentLanguage || 'Kinyarwanda');
     }
-    if (firebaseUser?.email && !linkEmail) setLinkEmail(firebaseUser.email);
-  }, [profile, firebaseUser, linkEmail]);
+  }, [profile]);
 
   if (!authReady) {
     return (
@@ -119,6 +115,19 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
   }
 
   if (!firebaseUser || !profile) {
+    const handleQuickGoogleSignIn = async () => {
+      setBusy(true);
+      setStatusMsg(null);
+      try {
+        const res = await signInWithGoogleAccount();
+        await refreshUserState(res.user);
+      } catch (err: any) {
+        setStatusMsg({ type: 'err', text: err?.message || 'Google Sign-In failed.' });
+      } finally {
+        setBusy(false);
+      }
+    };
+
     return (
       <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12 space-y-6">
         <PromoAuthBanner variant="profile" dismissible={false} />
@@ -129,26 +138,37 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
           <div className="space-y-2">
             <h1 className="text-2xl font-black text-white">Your PLAYBOX Account</h1>
             <p className="text-sm text-slate-300 max-w-lg mx-auto">
-              Sign in with Google or email to sync your watchlist, favorite football teams, viewing history, and personalized recommendations across devices.
+              Continue with Google in one click to sync your watchlist, favorite football teams, viewing history, and membership access.
             </p>
           </div>
+          {statusMsg?.type === 'err' && (
+            <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/45 text-rose-200 text-xs max-w-md mx-auto">
+              {statusMsg.text}
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
-              onClick={() => openAuthModal('login')}
-              className="min-h-[44px] px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-violet-600 text-white text-sm font-bold shadow-[0_0_24px_rgba(99,102,241,0.45)] cursor-pointer"
+              type="button"
+              disabled={busy}
+              onClick={handleQuickGoogleSignIn}
+              className="min-h-[48px] px-7 py-3 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 text-sm font-extrabold shadow-lg inline-flex items-center gap-3 cursor-pointer disabled:opacity-60"
             >
-              Sign In
-            </button>
-            <button
-              onClick={() => openAuthModal('register')}
-              className="min-h-[44px] px-6 py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-sm font-bold cursor-pointer"
-            >
-              Create Account
+              {busy ? (
+                <Loader2 className="w-5 h-5 animate-spin text-slate-900" />
+              ) : (
+                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                  <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z" />
+                  <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z" />
+                  <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+                </svg>
+              )}
+              <span>{busy ? 'Connecting...' : 'Continue with Google'}</span>
             </button>
             {onOpenMembership && (
               <button
                 onClick={onOpenMembership}
-                className="min-h-[44px] px-5 py-3 rounded-2xl bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 text-sm font-bold cursor-pointer"
+                className="min-h-[48px] px-5 py-3 rounded-2xl bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 text-sm font-bold cursor-pointer"
               >
                 View Membership Plans
               </button>
@@ -304,26 +324,6 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
     }
   };
 
-  const handleLinkPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (linkPassword.length < 6) {
-      setStatusMsg({ type: 'err', text: 'Password must be at least 6 characters.' });
-      return;
-    }
-    setBusy(true);
-    setStatusMsg(null);
-    try {
-      await linkEmailPasswordToCurrentUser(linkEmail, linkPassword);
-      setLinkPassword('');
-      await refreshUserState(firebaseUser);
-      setStatusMsg({ type: 'ok', text: 'Email & password sign-in linked to your account!' });
-    } catch (err: any) {
-      setStatusMsg({ type: 'err', text: err?.message || 'Could not link email/password.' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleFeedbackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fbSubject.trim() || !fbMessage.trim()) return;
@@ -372,6 +372,11 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
               {isAdmin && (
                 <span className="px-2.5 py-0.5 rounded-full bg-violet-600/40 border border-violet-400/60 text-violet-100 text-[10px] font-bold uppercase">
                   Verified Admin
+                </span>
+              )}
+              {profile.accountStatus === 'SUSPENDED' && (
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/60 text-rose-200 text-[10px] font-bold uppercase">
+                  Account Suspended
                 </span>
               )}
             </div>
@@ -796,10 +801,14 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
                 <div>
                   <p className="text-xs font-bold text-white">Google Sign-In</p>
                   <p className="text-[11px] text-slate-400">
-                    {hasGoogle ? 'Connected' : 'Not linked'}
+                    {hasGoogle ? 'Connected & active' : 'Not linked'}
                   </p>
                 </div>
-                {!hasGoogle && (
+                {hasGoogle ? (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
+                    Connected
+                  </span>
+                ) : (
                   <button
                     onClick={handleLinkGoogle}
                     disabled={busy}
@@ -810,54 +819,24 @@ export const FirebaseAccountPage: React.FC<FirebaseAccountPageProps> = ({
                 )}
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-white/10 space-y-3">
-                <div className="flex items-center justify-between">
+              {hasPassword && (
+                <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-white/10 flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-white">Email &amp; Password</p>
-                    <p className="text-[11px] text-slate-400">
-                      {hasPassword ? 'Connected' : 'Not linked yet'}
-                    </p>
+                    <p className="text-[11px] text-slate-400">Connected</p>
                   </div>
-                  {hasPassword && (
-                    <button
-                      onClick={() =>
-                        sendPasswordReset(firebaseUser.email || '').then(() =>
-                          setStatusMsg({ type: 'ok', text: 'Password reset link sent!' })
-                        )
-                      }
-                      className="text-xs font-bold text-sky-400 hover:text-white cursor-pointer"
-                    >
-                      Send Reset Email
-                    </button>
-                  )}
+                  <button
+                    onClick={() =>
+                      sendPasswordReset(firebaseUser.email || '').then(() =>
+                        setStatusMsg({ type: 'ok', text: 'Password reset link sent!' })
+                      )
+                    }
+                    className="text-xs font-bold text-sky-400 hover:text-white cursor-pointer"
+                  >
+                    Send Reset Email
+                  </button>
                 </div>
-
-                {!hasPassword && (
-                  <form onSubmit={handleLinkPassword} className="space-y-2 pt-2 border-t border-white/10">
-                    <input
-                      type="email"
-                      value={linkEmail}
-                      onChange={(e) => setLinkEmail(e.target.value)}
-                      placeholder="Email"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs text-white outline-none"
-                    />
-                    <input
-                      type="password"
-                      value={linkPassword}
-                      onChange={(e) => setLinkPassword(e.target.value)}
-                      placeholder="Create a password (min 6 chars)"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs text-white outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="px-4 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Link Email &amp; Password
-                    </button>
-                  </form>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
