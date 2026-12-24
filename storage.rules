@@ -47,6 +47,13 @@ service firebase.storage {
       allow delete: if isVerifiedAdmin();
     }
 
+    // Self-service advertiser creative uploads (scoped strictly to owner UID or verified admin)
+    match /advertiser_media/{uid}/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && request.auth.uid == uid && (isValidImageUpload() || isValidAdVideoUpload());
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isVerifiedAdmin());
+    }
+
     // Default deny everything else
     match /{allPaths=**} {
       allow read, write: if false;

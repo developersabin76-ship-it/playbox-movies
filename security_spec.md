@@ -8,6 +8,8 @@
 5. **No Passwords or Base64 Blobs**: Passwords are never persisted in Firestore (handled solely by Firebase Auth). Profile photos store `photoURL` (HTTPS URL) and `photoStoragePath` only; images live in Firebase Storage with 5 MB max size and image MIME allowlist.
 6. **Bounded Arrays & Strings**: Every string and array validates `.size()` bounds. Document IDs match `^[a-zA-Z0-9_-]{1,128}$`.
 7. **Owner-Scoped Queries**: Every `allow list` on private collections (`Watchlists`, `Favorites`, `ViewingHistory`, `ContentReports`, `UserFeedback`) enforces `resource.data.uid == request.auth.uid || isAdmin()`.
+8. **Advertiser Isolation & Billing Integrity**: Every advertiser account (`advertisers/{uid}`), campaign (`campaigns/{id}`), payment (`payments/{id}`), and report (`advertiserReports/{id}`) enforces strict owner UID scoping (`advertiserUid == request.auth.uid || isAdmin()`). Advertisers cannot self-approve campaigns (`status == 'PENDING_REVIEW'` forced on create), cannot forge payment verification (`paymentStatus == 'UNPAID'`, `status == 'PENDING_VERIFICATION'` forced on create), and cannot write `adEvents` or `campaignDailyStats` from client SDKs.
+9. **Public Live Placement Delivery**: Public visitors can read only `campaigns` where `status == 'APPROVED' && paymentStatus == 'VERIFIED'`. Real-time impression/click events are validated and persisted exclusively server-side (`/api/ad-events/track`) with HMAC-hashed visitor identifiers and no raw IP/User-Agent PII.
 
 ## Adversarial Test Cases ("Dirty Dozen")
 1. Unauthenticated write to `Movies/m1` -> `PERMISSION_DENIED`

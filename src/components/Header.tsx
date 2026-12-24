@@ -18,6 +18,7 @@ import {
   ChevronRight,
   ChevronDown,
   Film,
+  Megaphone,
 } from 'lucide-react';
 import { UserProfile, NotificationItem } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -201,6 +202,14 @@ export const Header: React.FC<HeaderProps> = ({
       action: () => setActiveTab('news'),
     },
     {
+      id: 'advertise',
+      label: 'Advertise With Us',
+      desc: 'Launch campaigns & view live ad analytics',
+      icon: Megaphone,
+      accent: 'text-cyan-300',
+      action: () => setActiveTab('advertise'),
+    },
+    {
       id: 'settings',
       label: 'Settings',
       desc: 'Preferences, downloads & help',
@@ -377,6 +386,20 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Advertise With Us Link (wide desktop) */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('advertise')}
+              className={`hidden xl:inline-flex items-center gap-1.5 px-3 h-9 rounded-full border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                activeTab === 'advertise'
+                  ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+                  : 'bg-[#0b132a]/90 border-cyan-500/35 text-cyan-200 hover:bg-cyan-500/15 hover:text-white'
+              }`}
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+              <span>Advertise With Us</span>
+            </button>
 
             {/* Green Glowing Premium Button (desktop/tablet, matching reference) */}
             <button

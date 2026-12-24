@@ -21,6 +21,11 @@ import {
   getAdTransitionClass,
   getAdCtaEffectClass,
 } from '../services/headerAdsService';
+import {
+  subscribeLiveApprovedCampaigns,
+  campaignToHeaderAd,
+  trackServerAdEvent,
+} from '../services/advertiserService';
 
 interface HeaderAdBannerProps {
   /** Optional explicit ad for live preview inside Admin Advertisement Studio */
@@ -115,6 +120,7 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
   className = '',
 }) => {
   const [liveAds, setLiveAds] = useState<HeaderAd[]>([]);
+  const [advertiserAds, setAdvertiserAds] = useState<HeaderAd[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isDocHidden, setIsDocHidden] = useState(
@@ -123,14 +129,19 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
   const [videoFailedMap, setVideoFailedMap] = useState<Record<string, boolean>>({});
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Subscribe to active scheduled ads only when not in Admin Studio preview mode
+  // Subscribe to active scheduled ads + approved advertiser campaigns (skip in preview mode)
   useEffect(() => {
     if (previewAd) return;
-    const unsub = subscribeActiveHeaderAds((ads) => {
+    const unsubHeader = subscribeActiveHeaderAds((ads) => {
       setLiveAds(ads);
-      setActiveIndex((prev) => (ads.length > 0 ? prev % ads.length : 0));
     });
-    return unsub;
+    const unsubCampaigns = subscribeLiveApprovedCampaigns('header_banner', (campaigns) => {
+      setAdvertiserAds(campaigns.map(campaignToHeaderAd));
+    });
+    return () => {
+      unsubHeader();
+      unsubCampaigns();
+    };
   }, [previewAd]);
 
   // Track tab visibility to pause video decoding when hidden
@@ -142,8 +153,11 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
 
   const pool = useMemo(() => {
     if (previewAd) return [previewAd];
-    return liveAds.length > 0 ? liveAds : [DEFAULT_HEADER_AD];
-  }, [previewAd, liveAds]);
+    const combined = [...advertiserAds, ...liveAds].sort(
+      (a, b) => (a.priority || 10) - (b.priority || 10)
+    );
+    return combined.length > 0 ? combined : [DEFAULT_HEADER_AD];
+  }, [previewAd, liveAds, advertiserAds]);
 
   const currentAd = pool[activeIndex % pool.length] || DEFAULT_HEADER_AD;
   const theme = HEADER_AD_THEMES[currentAd.accentTheme] || HEADER_AD_THEMES.cyan_blue;
@@ -177,11 +191,22 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
     }
   }, [isDocHidden, currentAd.id, currentAd.videoUrl]);
 
-  // Record a session-deduplicated impression for live Firestore ads
+  // Record impression (Firestore counter for studio HeaderAds + tamper-proof server event for advertiser campaigns)
   useEffect(() => {
     if (previewAd) return;
-    recordHeaderAdImpression(currentAd.id);
-  }, [previewAd, currentAd.id]);
+    const meta = currentAd as any;
+    if (meta?._sourceCampaignId) {
+      trackServerAdEvent({
+        campaignId: meta._sourceCampaignId,
+        advertiserUid: meta._advertiserUid || '',
+        eventType: 'impression',
+        placement: 'header_banner',
+        isTestData: Boolean(meta._isTestCampaign),
+      });
+    } else {
+      recordHeaderAdImpression(currentAd.id);
+    }
+  }, [previewAd, currentAd]);
 
   const hasVideo =
     Boolean(currentAd.videoUrl && currentAd.videoUrl.trim()) &&
@@ -189,17 +214,25 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
 
   const handleButtonClick = (e: React.MouseEvent, btn: HeaderAdButton) => {
     e.stopPropagation();
+    const meta = currentAd as any;
     if (!previewAd) {
-      recordHeaderAdClick(currentAd.id);
+      if (meta?._sourceCampaignId) {
+        trackServerAdEvent({
+          campaignId: meta._sourceCampaignId,
+          advertiserUid: meta._advertiserUid || '',
+          eventType: 'click',
+          placement: 'header_banner',
+          isTestData: Boolean(meta._isTestCampaign),
+        });
+      } else {
+        recordHeaderAdClick(currentAd.id);
+      }
+    }
+    if (btn.actionType === 'url' && btn.destination && isSafeAdDestination(btn.destination)) {
+      return;
     }
     if (onAdAction) {
       onAdAction(btn, currentAd);
-      return;
-    }
-    if (btn.actionType === 'url' && btn.destination && isSafeAdDestination(btn.destination)) {
-      if (btn.destination.startsWith('http://') || btn.destination.startsWith('https://')) {
-        window.open(btn.destination, '_blank', 'noopener,noreferrer');
-      }
     }
   };
 
@@ -377,17 +410,41 @@ export const HeaderAdBanner: React.FC<HeaderAdBannerProps> = ({
             isFullHd ? 'gap-3 pt-1 flex-wrap' : 'gap-1.5 lg:gap-2'
           }`}
         >
-          {visibleButtons.map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={(e) => handleButtonClick(e, btn)}
-              className={`${getButtonClass(btn.style, !isFullHd)} ${ctaEffectCls} inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.03] active:scale-[0.98]`}
-            >
-              <span>{btn.label}</span>
-              <ArrowRight className={isFullHd ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
-            </button>
-          ))}
+          {visibleButtons.map((btn) => {
+            const isExternalLink =
+              btn.actionType === 'url' &&
+              Boolean(btn.destination) &&
+              isSafeAdDestination(btn.destination) &&
+              (btn.destination!.startsWith('http://') || btn.destination!.startsWith('https://'));
+
+            if (isExternalLink) {
+              return (
+                <a
+                  key={btn.id}
+                  href={btn.destination}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => handleButtonClick(e, btn)}
+                  className={`${getButtonClass(btn.style, !isFullHd)} ${ctaEffectCls} inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.03] active:scale-[0.98]`}
+                >
+                  <span>{btn.label}</span>
+                  <ArrowRight className={isFullHd ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+                </a>
+              );
+            }
+
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={(e) => handleButtonClick(e, btn)}
+                className={`${getButtonClass(btn.style, !isFullHd)} ${ctaEffectCls} inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.03] active:scale-[0.98]`}
+              >
+                <span>{btn.label}</span>
+                <ArrowRight className={isFullHd ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+              </button>
+            );
+          })}
         </div>
 
         {/* Optional Decorative Cinema Reel Accent (wide desktop only) */}

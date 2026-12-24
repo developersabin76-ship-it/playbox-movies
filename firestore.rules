@@ -628,6 +628,182 @@ service cloud.firestore {
         isOptionalString(data, 'grantedAt', 64);
     }
 
+    function isValidAdvertiser(data, uid) {
+      return data.keys().hasAll(['uid', 'advertiserId', 'businessName', 'contactName', 'email', 'accountStatus']) &&
+        data.keys().hasOnly([
+          'uid', 'advertiserId', 'businessName', 'contactName', 'email', 'phone',
+          'website', 'industry', 'country', 'logoUrl', 'description',
+          'accountStatus', 'isTestAccount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(uid) &&
+        data.uid == uid &&
+        data.advertiserId is string && data.advertiserId.size() >= 4 && data.advertiserId.size() <= 64 &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140 &&
+        data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.accountStatus in ['PENDING', 'VERIFIED', 'SUSPENDED'] &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalSafeUrl(data, 'website') &&
+        isOptionalString(data, 'industry', 80) &&
+        isOptionalString(data, 'country', 80) &&
+        isOptionalSafeUrl(data, 'logoUrl') &&
+        isOptionalString(data, 'description', 1000) &&
+        isOptionalBool(data, 'isTestAccount') &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidCampaign(data) {
+      return data.keys().hasAll([
+          'id', 'campaignId', 'advertiserUid', 'advertiserId', 'campaignName', 'title',
+          'destinationUrl', 'placement', 'startDate', 'endDate', 'status', 'paymentStatus'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'campaignId', 'advertiserUid', 'advertiserId', 'advertiserName',
+          'campaignName', 'title', 'description', 'promoMessage', 'destinationUrl',
+          'ctaLabel', 'ctaStyle', 'ctaEffect', 'templateId', 'accentTheme',
+          'transitionStyle', 'displayStyle', 'placement', 'mediaType', 'imageUrl',
+          'posterUrl', 'logoUrl', 'videoUrl', 'durationSeconds', 'priority',
+          'startDate', 'endDate', 'pricingTier', 'budgetUsd', 'budgetRwf',
+          'status', 'paymentStatus', 'rejectionReason', 'adminNotes',
+          'isTestCampaign', 'approvedAt', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.campaignId is string && data.campaignId.size() >= 3 && data.campaignId.size() <= 128 &&
+        isValidId(data.advertiserUid) &&
+        data.advertiserId is string && data.advertiserId.size() >= 4 && data.advertiserId.size() <= 64 &&
+        data.campaignName is string && data.campaignName.size() >= 1 && data.campaignName.size() <= 140 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isSafeUrl(data.destinationUrl) && data.destinationUrl.size() >= 1 &&
+        data.placement in ['header_banner', 'video_footer', 'both'] &&
+        data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 40 &&
+        data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 40 &&
+        data.status in ['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'PAUSED', 'REJECTED', 'EXPIRED'] &&
+        data.paymentStatus in ['UNPAID', 'PENDING_VERIFICATION', 'VERIFIED', 'REFUNDED'] &&
+        isOptionalString(data, 'advertiserName', 140) &&
+        isOptionalString(data, 'description', 400) &&
+        isOptionalString(data, 'promoMessage', 240) &&
+        isOptionalString(data, 'ctaLabel', 32) &&
+        (!('ctaStyle' in data) || data.ctaStyle in ['gold', 'cyan', 'emerald', 'ghost']) &&
+        (!('ctaEffect' in data) || data.ctaEffect in ['none', 'pop', 'shake', 'pulse_glow', 'shimmer', 'bounce', 'float']) &&
+        isOptionalString(data, 'templateId', 60) &&
+        (!('accentTheme' in data) || data.accentTheme in ['cyan_blue', 'emerald_cyan', 'purple_blue', 'gold_emerald']) &&
+        (!('transitionStyle' in data) || data.transitionStyle in ['fade', 'zoom', 'slide', 'slide_up', 'blur_in', 'flip']) &&
+        (!('displayStyle' in data) || data.displayStyle in ['slim_bar', 'ticker_strip', 'split_cta', 'neon_card']) &&
+        (!('mediaType' in data) || data.mediaType in ['banner', 'video']) &&
+        isOptionalSafeUrl(data, 'imageUrl') &&
+        isOptionalSafeUrl(data, 'posterUrl') &&
+        isOptionalSafeUrl(data, 'logoUrl') &&
+        isOptionalSafeUrl(data, 'videoUrl') &&
+        isOptionalNumberRange(data, 'durationSeconds', 3, 120) &&
+        isOptionalNumberRange(data, 'priority', 1, 100) &&
+        isOptionalString(data, 'pricingTier', 60) &&
+        isOptionalNumberRange(data, 'budgetUsd', 0, 1000000) &&
+        isOptionalNumberRange(data, 'budgetRwf', 0, 2000000000) &&
+        isOptionalString(data, 'rejectionReason', 400) &&
+        isOptionalString(data, 'adminNotes', 400) &&
+        isOptionalBool(data, 'isTestCampaign') &&
+        isOptionalString(data, 'approvedAt', 64) &&
+        isOptionalString(data, 'approvedBy', 128) &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidAdPayment(data) {
+      return data.keys().hasAll([
+          'id', 'paymentId', 'advertiserUid', 'advertiserId', 'campaignId',
+          'amountUsd', 'amountRwf', 'paymentMethod', 'transactionRef', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'paymentId', 'advertiserUid', 'advertiserId', 'campaignId', 'campaignName',
+          'amountUsd', 'amountRwf', 'currency', 'paymentMethod', 'transactionRef',
+          'status', 'verifiedBy', 'verifiedAt', 'notes', 'isTestPayment', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.paymentId is string && data.paymentId.size() >= 3 && data.paymentId.size() <= 128 &&
+        isValidId(data.advertiserUid) &&
+        data.advertiserId is string && data.advertiserId.size() >= 4 && data.advertiserId.size() <= 64 &&
+        isValidId(data.campaignId) &&
+        data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 1000000 &&
+        data.amountRwf is number && data.amountRwf >= 0 && data.amountRwf <= 2000000000 &&
+        (!('currency' in data) || data.currency in ['USD', 'RWF']) &&
+        data.paymentMethod in ['momo', 'card', 'bank_transfer', 'sandbox_test'] &&
+        data.transactionRef is string && data.transactionRef.size() >= 1 && data.transactionRef.size() <= 120 &&
+        data.status in ['PENDING', 'VERIFIED', 'REJECTED', 'REFUNDED'] &&
+        isOptionalString(data, 'campaignName', 140) &&
+        isOptionalString(data, 'verifiedBy', 128) &&
+        isOptionalString(data, 'verifiedAt', 64) &&
+        isOptionalString(data, 'notes', 400) &&
+        isOptionalBool(data, 'isTestPayment') &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidAdEvent(data) {
+      return data.keys().hasAll(['id', 'campaignId', 'eventType', 'placement', 'validationStatus']) &&
+        data.keys().hasOnly([
+          'id', 'campaignId', 'advertiserUid', 'eventType', 'placement',
+          'validationStatus', 'isUniqueEstimated', 'isTestData', 'dayKey', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.campaignId) &&
+        data.eventType in ['impression', 'click'] &&
+        data.placement in ['header_banner', 'video_footer', 'both'] &&
+        data.validationStatus in ['VALID', 'FILTERED_BOT', 'FILTERED_DUPLICATE', 'RATE_LIMITED', 'INVALID_CAMPAIGN'] &&
+        isOptionalString(data, 'advertiserUid', 128) &&
+        isOptionalBool(data, 'isUniqueEstimated') &&
+        isOptionalBool(data, 'isTestData') &&
+        isOptionalString(data, 'dayKey', 16) &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidCampaignDailyStat(data) {
+      return data.keys().hasAll(['id', 'campaignId', 'dayKey', 'placement', 'impressions', 'clicks']) &&
+        data.keys().hasOnly([
+          'id', 'campaignId', 'advertiserUid', 'dayKey', 'placement',
+          'impressions', 'clicks', 'uniqueClicksEstimated', 'filteredEvents', 'isTestData', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.campaignId) &&
+        data.dayKey is string && data.dayKey.size() >= 8 && data.dayKey.size() <= 16 &&
+        data.placement in ['header_banner', 'video_footer', 'both'] &&
+        data.impressions is number && data.impressions >= 0 && data.impressions <= 1000000000 &&
+        data.clicks is number && data.clicks >= 0 && data.clicks <= 1000000000 &&
+        isOptionalString(data, 'advertiserUid', 128) &&
+        isOptionalNumberRange(data, 'uniqueClicksEstimated', 0, 1000000000) &&
+        isOptionalNumberRange(data, 'filteredEvents', 0, 1000000000) &&
+        isOptionalBool(data, 'isTestData') &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidAdvertiserReport(data) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'advertiserUid', 'advertiserId', 'format',
+          'dateRangeLabel', 'impressions', 'clicks'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'reportId', 'advertiserUid', 'advertiserId', 'campaignId', 'campaignName',
+          'format', 'dateRangeLabel', 'fromDate', 'toDate', 'impressions', 'clicks',
+          'uniqueClicksEstimated', 'ctr', 'isTestData', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.reportId is string && data.reportId.size() >= 3 && data.reportId.size() <= 128 &&
+        isValidId(data.advertiserUid) &&
+        data.advertiserId is string && data.advertiserId.size() >= 4 && data.advertiserId.size() <= 64 &&
+        data.format in ['pdf', 'csv'] &&
+        data.dateRangeLabel is string && data.dateRangeLabel.size() >= 1 && data.dateRangeLabel.size() <= 60 &&
+        data.impressions is number && data.impressions >= 0 && data.impressions <= 1000000000 &&
+        data.clicks is number && data.clicks >= 0 && data.clicks <= 1000000000 &&
+        isOptionalString(data, 'campaignId', 128) &&
+        isOptionalString(data, 'campaignName', 140) &&
+        isOptionalString(data, 'fromDate', 32) &&
+        isOptionalString(data, 'toDate', 32) &&
+        isOptionalNumberRange(data, 'uniqueClicksEstimated', 0, 1000000000) &&
+        isOptionalNumberRange(data, 'ctr', 0, 1000) &&
+        isOptionalBool(data, 'isTestData') &&
+        isOptionalString(data, 'createdAt', 64);
+    }
+
     // ---------------------------------------------------------
     // 1. PUBLIC CATALOG COLLECTIONS (Strict published read; Admin write)
     // ---------------------------------------------------------
@@ -986,6 +1162,105 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         createdAtImmutable();
       allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // 4. ADVERTISER PORTAL, CAMPAIGNS, PAYMENTS & TRANSPARENT STATS
+    // ---------------------------------------------------------
+    match /advertisers/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidAdvertiser(incoming(), uid) && (
+        isAdmin() ||
+        (isOwner(uid) && incoming().accountStatus == 'PENDING')
+      );
+      allow update: if isValidId(uid) && isValidAdvertiser(incoming(), uid) && createdAtImmutable() && (
+        isAdmin() || (
+          isOwner(uid) &&
+          incoming().uid == existing().uid &&
+          incoming().advertiserId == existing().advertiserId &&
+          incoming().accountStatus == existing().accountStatus
+        )
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && (
+        (existing().status == 'APPROVED' && existing().paymentStatus == 'VERIFIED') ||
+        (isSignedIn() && existing().advertiserUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if (existing().status == 'APPROVED' && existing().paymentStatus == 'VERIFIED') ||
+        (isSignedIn() && existing().advertiserUid == request.auth.uid) ||
+        isAdmin();
+      allow create: if isValidId(campaignId) && isSignedIn() && isValidCampaign(incoming()) &&
+        incoming().id == campaignId && (
+          isAdmin() || (
+            incoming().advertiserUid == request.auth.uid &&
+            incoming().status in ['DRAFT', 'PENDING_REVIEW'] &&
+            incoming().paymentStatus in ['UNPAID', 'PENDING_VERIFICATION']
+          )
+        );
+      allow update: if isValidId(campaignId) && isValidCampaign(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().advertiserUid == existing().advertiserUid &&
+        createdAtImmutable() && (
+          isAdmin() || (
+            isSignedIn() &&
+            existing().advertiserUid == request.auth.uid &&
+            incoming().status in ['DRAFT', 'PENDING_REVIEW', 'PAUSED'] &&
+            (
+              incoming().paymentStatus == existing().paymentStatus ||
+              (existing().paymentStatus == 'UNPAID' && incoming().paymentStatus == 'PENDING_VERIFICATION')
+            )
+          )
+        );
+      allow delete: if isValidId(campaignId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().advertiserUid == request.auth.uid && existing().status in ['DRAFT', 'PENDING_REVIEW', 'REJECTED'])
+      );
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(paymentId) && isSignedIn() && isValidAdPayment(incoming()) &&
+        incoming().id == paymentId && (
+          isAdmin() ||
+          (incoming().advertiserUid == request.auth.uid && incoming().status == 'PENDING')
+        );
+      allow update: if isValidId(paymentId) && isAdmin() && isValidAdPayment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().advertiserUid == existing().advertiserUid &&
+        createdAtImmutable();
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /adEvents/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(eventId) && isAdmin() && isValidAdEvent(incoming()) && incoming().id == eventId;
+      allow update: if isValidId(eventId) && isAdmin() && isValidAdEvent(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /campaignDailyStats/{statId} {
+      allow get: if isValidId(statId) && isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(statId) && isAdmin() && isValidCampaignDailyStat(incoming()) && incoming().id == statId;
+      allow update: if isValidId(statId) && isAdmin() && isValidCampaignDailyStat(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(statId) && isAdmin();
+    }
+
+    match /advertiserReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().advertiserUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() && isValidAdvertiserReport(incoming()) &&
+        incoming().id == reportId &&
+        (isAdmin() || incoming().advertiserUid == request.auth.uid);
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isAdmin();
     }
 
     // Read-only connection probe doc (no public writes)

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Code2, CreditCard, Sparkles } from 'lucide-react';
+import { ShieldCheck, Code2, CreditCard, Sparkles, Megaphone } from 'lucide-react';
 import { PlayBoxLogo } from './PlayBoxLogo';
 
 interface FooterProps {
@@ -15,7 +15,6 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenAdmin,
   setActiveTab,
   onOpenSubscribe,
-  onOpenDeveloper,
   onReplayIntro,
 }) => {
   return (
@@ -38,9 +37,23 @@ export const Footer: React.FC<FooterProps> = ({
           <button onClick={() => setActiveTab('radio')} className="min-h-[36px] px-1.5 hover:text-violet-300 transition-colors cursor-pointer">
             FM Radio
           </button>
+          <button
+            onClick={() => setActiveTab('advertise')}
+            className="min-h-[36px] px-2 text-cyan-300 hover:text-white font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <Megaphone className="w-3.5 h-3.5" />
+            <span>Advertise With Us</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            onClick={() => setActiveTab('advertise')}
+            className="min-h-[38px] px-3.5 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Megaphone className="w-3.5 h-3.5" />
+            <span>Advertise With Us</span>
+          </button>
           <button
             onClick={onOpenSubscribe}
             className="min-h-[38px] px-3.5 py-2 rounded-lg bg-violet-600/20 hover:bg-violet-600/35 border border-violet-400/35 text-violet-200 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"

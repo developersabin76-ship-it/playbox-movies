@@ -27,6 +27,11 @@ import {
   getAdCtaEffectClass,
   getAdTransitionClass,
 } from '../services/headerAdsService';
+import {
+  subscribeLiveApprovedCampaigns,
+  campaignToVideoAd,
+  trackServerAdEvent,
+} from '../services/advertiserService';
 
 interface VideoAdOverlayProps {
   category: VideoAdCategory;
@@ -89,7 +94,8 @@ export const VideoAdOverlay: React.FC<VideoAdOverlayProps> = ({
   mediaKey,
   previewAd,
 }) => {
-  const [ads, setAds] = useState<VideoAd[]>([]);
+  const [studioAds, setStudioAds] = useState<VideoAd[]>([]);
+  const [advertiserVideoAds, setAdvertiserVideoAds] = useState<VideoAd[]>([]);
   const [activeAd, setActiveAd] = useState<VideoAd | null>(null);
   const [remainingMs, setRemainingMs] = useState<number>(0);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -97,11 +103,22 @@ export const VideoAdOverlay: React.FC<VideoAdOverlayProps> = ({
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
   const shownInCycleRef = useRef<Set<string>>(new Set());
 
-  // Subscribe once to active VideoAds from Firestore (skip in preview mode)
+  const ads = React.useMemo(
+    () => [...advertiserVideoAds, ...studioAds].sort((a, b) => (a.priority || 10) - (b.priority || 10)),
+    [advertiserVideoAds, studioAds]
+  );
+
+  // Subscribe once to active VideoAds + approved advertiser campaigns (skip in preview mode)
   useEffect(() => {
     if (previewAd) return;
-    const unsub = subscribeActiveVideoAds((list) => setAds(list));
-    return () => unsub();
+    const unsubStudio = subscribeActiveVideoAds((list) => setStudioAds(list));
+    const unsubCampaigns = subscribeLiveApprovedCampaigns('video_footer', (campaigns) => {
+      setAdvertiserVideoAds(campaigns.map(campaignToVideoAd));
+    });
+    return () => {
+      unsubStudio();
+      unsubCampaigns();
+    };
   }, [previewAd]);
 
   // Reset queue & timer cleanly when switching media
@@ -162,7 +179,18 @@ export const VideoAdOverlay: React.FC<VideoAdOverlayProps> = ({
     if (candidate) {
       shownInCycleRef.current.add(candidate.id);
       markAdShown(candidate.id);
-      recordVideoAdImpression(candidate.id);
+      const meta = candidate as any;
+      if (meta?._sourceCampaignId) {
+        trackServerAdEvent({
+          campaignId: meta._sourceCampaignId,
+          advertiserUid: meta._advertiserUid || '',
+          eventType: 'impression',
+          placement: 'video_footer',
+          isTestData: Boolean(meta._isTestCampaign),
+        });
+      } else {
+        recordVideoAdImpression(candidate.id);
+      }
       setActiveAd(candidate);
       setRemainingMs(Math.max(3, Number(candidate.durationSeconds || 10)) * 1000);
     }
@@ -211,7 +239,19 @@ export const VideoAdOverlay: React.FC<VideoAdOverlayProps> = ({
       : '';
 
   const handleCtaClick = () => {
-    if (!previewAd) recordVideoAdClick(displayAd.id);
+    if (previewAd) return;
+    const meta = displayAd as any;
+    if (meta?._sourceCampaignId) {
+      trackServerAdEvent({
+        campaignId: meta._sourceCampaignId,
+        advertiserUid: meta._advertiserUid || '',
+        eventType: 'click',
+        placement: 'video_footer',
+        isTestData: Boolean(meta._isTestCampaign),
+      });
+    } else {
+      recordVideoAdClick(displayAd.id);
+    }
   };
 
   const handleDismiss = () => {

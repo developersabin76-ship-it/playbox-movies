@@ -46,6 +46,7 @@ import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminMembershipPanel } from './AdminMembershipPanel';
 import { AdminVideoAdsPanel } from './AdminVideoAdsPanel';
 import { AdminHeaderAdsPanel } from './AdminHeaderAdsPanel';
+import { AdminAdvertisersPanel } from './AdminAdvertisersPanel';
 import { AdminPortalGate } from './AdminPortalGate';
 import { PlayBoxLogo } from './PlayBoxLogo';
 import { NO_POSTER_PLACEHOLDER, NO_BACKDROP_PLACEHOLDER } from '../services/tmdbService';
@@ -110,7 +111,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin
 }) => {
   const [portalToken, setPortalToken] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'users_access' | 'user_analytics' | 'membership_control' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
+  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'users_access' | 'user_analytics' | 'membership_control' | 'advertiser_oversight' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
 
   // Filter state for movies list
   const [movieFilterQuery, setMovieFilterQuery] = useState('');
@@ -363,6 +364,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           { id: 'users_access', label: 'Users & Access', icon: Users, highlight: true },
           { id: 'user_analytics', label: 'User Analytics', icon: BarChart3, highlight: true },
           { id: 'membership_control', label: 'Membership Control', icon: Crown, highlight: true },
+          { id: 'advertiser_oversight', label: 'Advertisers & Billing', icon: Megaphone, highlight: true },
           { id: 'header_ads', label: 'Ad Studio', icon: Sparkles, highlight: true },
           { id: 'video_ads', label: 'Video Ads', icon: Megaphone, highlight: true },
           { id: 'developer', label: 'Developer Portal & Social Hub', icon: Code2, highlight: true },
@@ -721,6 +723,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           TAB: MEMBERSHIP & LAUNCH MODE CONTROL
           ========================================== */}
       {activeTab === 'membership_control' && <AdminMembershipPanel portalToken={portalToken} />}
+      {activeTab === 'advertiser_oversight' && <AdminAdvertisersPanel portalToken={portalToken} />}
       {activeTab === 'header_ads' && <AdminHeaderAdsPanel movies={movies} series={series} portalToken={portalToken} />}
       {activeTab === 'video_ads' && <AdminVideoAdsPanel portalToken={portalToken} />}
 

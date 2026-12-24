@@ -295,6 +295,47 @@ export function initializeDatabase() {
       PRIMARY KEY (day_key, section)
     );
 
+    -- ADVERTISER TRANSPARENT TRACKING & VALIDATION TABLES
+    CREATE TABLE IF NOT EXISTS ad_events (
+      id TEXT PRIMARY KEY,
+      campaign_id TEXT NOT NULL,
+      advertiser_uid TEXT NOT NULL DEFAULT '',
+      event_type TEXT NOT NULL CHECK (event_type IN ('impression', 'click')),
+      placement TEXT NOT NULL CHECK (placement IN ('header_banner', 'video_footer', 'both')),
+      validation_status TEXT NOT NULL CHECK (validation_status IN ('VALID', 'FILTERED_BOT', 'FILTERED_DUPLICATE', 'RATE_LIMITED', 'INVALID_CAMPAIGN')),
+      visitor_hash TEXT NOT NULL,
+      is_unique_estimated INTEGER NOT NULL DEFAULT 0,
+      is_test_data INTEGER NOT NULL DEFAULT 0,
+      day_key TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS campaign_daily_stats (
+      campaign_id TEXT NOT NULL,
+      day_key TEXT NOT NULL,
+      placement TEXT NOT NULL,
+      advertiser_uid TEXT NOT NULL DEFAULT '',
+      is_test_data INTEGER NOT NULL DEFAULT 0,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      clicks INTEGER NOT NULL DEFAULT 0,
+      unique_clicks_estimated INTEGER NOT NULL DEFAULT 0,
+      filtered_events INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (campaign_id, day_key, placement, is_test_data)
+    );
+
+    CREATE TABLE IF NOT EXISTS ad_audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_uid TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '{}',
+      is_test_data INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     -- OPTIMIZED PERFORMANCE INDEXES
     CREATE INDEX IF NOT EXISTS idx_movies_tmdb_id ON movies(tmdb_id);
     CREATE INDEX IF NOT EXISTS idx_movies_slug ON movies(slug);
@@ -321,6 +362,11 @@ export function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS idx_comments_content ON comments(movie_id, tv_show_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_time ON admin_audit_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_analytics_daily_day ON analytics_daily_sections(day_key);
+    CREATE INDEX IF NOT EXISTS idx_ad_events_campaign_day ON ad_events(campaign_id, day_key, is_test_data);
+    CREATE INDEX IF NOT EXISTS idx_ad_events_dedup ON ad_events(visitor_hash, campaign_id, event_type, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ad_events_adv_day ON ad_events(advertiser_uid, day_key, is_test_data);
+    CREATE INDEX IF NOT EXISTS idx_campaign_daily_adv ON campaign_daily_stats(advertiser_uid, day_key, is_test_data);
+    CREATE INDEX IF NOT EXISTS idx_ad_audit_logs_time ON ad_audit_logs(created_at);
   `);
 
   // Seed default genres

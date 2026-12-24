@@ -15,6 +15,7 @@ import { authRouter } from "./src/server/api/authRouter.js";
 import { moviesRouter } from "./src/server/api/moviesRouter.js";
 import { adminRouter } from "./src/server/api/adminRouter.js";
 import { userLibraryRouter } from "./src/server/api/userLibraryRouter.js";
+import { adEventsRouter } from "./src/server/api/adEventsRouter.js";
 
 import { REAL_AGASOBANUYENOW_MOVIES } from "./src/data/realAgasobanuyeNowMovies.js";
 import {
@@ -129,6 +130,7 @@ async function startServer() {
   app.use("/api/movies", moviesRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/user", userLibraryRouter);
+  app.use("/api/ad-events", adEventsRouter);
 
   // Initialize Gemini AI Client lazily or safely
   let ai: GoogleGenAI | null = null;

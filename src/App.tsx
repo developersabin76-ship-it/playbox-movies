@@ -25,6 +25,7 @@ import { ThreeDCinemaStage, StageModelId } from './components/ThreeDCinemaStage'
 import { FirebaseAuthModal } from './components/FirebaseAuthModal';
 import { OnboardingWizardModal } from './components/OnboardingWizardModal';
 import { FirebaseAccountPage } from './components/FirebaseAccountPage';
+import { AdvertiserPortalPage } from './components/AdvertiserPortalPage';
 import { useAuth } from './context/AuthContext';
 import { useRadio } from './context/RadioContext';
 import { RadioMiniPlayer } from './components/RadioMiniPlayer';
@@ -78,7 +79,7 @@ export default function App() {
 
   // Central tab navigation state
   const [activeTab, setActiveTab] = useState<
-    'home' | 'movies' | 'series' | 'channels' | 'matches' | 'news' | 'radio' | 'trending' | 'search' | 'categories' | 'watchlist' | 'membership' | 'account' | 'admin'
+    'home' | 'movies' | 'series' | 'channels' | 'matches' | 'news' | 'radio' | 'trending' | 'search' | 'categories' | 'watchlist' | 'membership' | 'advertise' | 'account' | 'admin'
   >('home');
   const [footballInitialSection, setFootballInitialSection] = useState<FootballSectionId>('home');
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
@@ -620,6 +621,11 @@ export default function App() {
             onNavigateHome={() => setActiveTab('home')}
             onNavigateAccount={() => setActiveTab('account')}
           />
+        )}
+
+        {/* VIEW 6C: PLAYBOX REAL-TIME ADVERTISER PORTAL */}
+        {activeTab === 'advertise' && (
+          <AdvertiserPortalPage onBackHome={() => setActiveTab('home')} />
         )}
 
         {/* VIEW 7: USER ACCOUNT, PERSONALIZATION, SUBSCRIPTION & WATCHLIST DASHBOARD */}
