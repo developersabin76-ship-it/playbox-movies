@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from "express";
+import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -1917,6 +1918,43 @@ User Search: "${query}"`,
     }
   });
 
+  // Explicit SEO & verification file serving before Vite middleware and React SPA fallback
+  const sendSeoStaticFile = (
+    res: Response,
+    filename: string,
+    contentType: string
+  ) => {
+    const isProd = process.env.NODE_ENV === "production";
+    const candidates = isProd
+      ? [
+          path.join(process.cwd(), "dist", filename),
+          path.join(process.cwd(), "public", filename),
+        ]
+      : [
+          path.join(process.cwd(), "public", filename),
+          path.join(process.cwd(), "dist", filename),
+        ];
+
+    const resolvedPath = candidates.find((p) => fs.existsSync(p));
+    if (!resolvedPath) {
+      return res.status(404).type("text/plain; charset=utf-8").send("Not found");
+    }
+
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.sendFile(resolvedPath);
+  };
+
+  app.get("/sitemap.xml", (_req: Request, res: Response) =>
+    sendSeoStaticFile(res, "sitemap.xml", "application/xml; charset=utf-8")
+  );
+  app.get("/robots.txt", (_req: Request, res: Response) =>
+    sendSeoStaticFile(res, "robots.txt", "text/plain; charset=utf-8")
+  );
+  app.get("/llms.txt", (_req: Request, res: Response) =>
+    sendSeoStaticFile(res, "llms.txt", "text/plain; charset=utf-8")
+  );
+
   // Vite development middleware or static production serving
   let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
   if (process.env.NODE_ENV !== "production") {
@@ -1933,9 +1971,27 @@ User Search: "${query}"`,
     app.use(viteServer.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".xml")) {
+            res.setHeader("Content-Type", "application/xml; charset=utf-8");
+          } else if (filePath.endsWith(".txt")) {
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          }
+        },
+      })
+    );
     app.get("*", (req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      if (
+        req.path === "/sitemap.xml" ||
+        req.path === "/robots.txt" ||
+        req.path === "/llms.txt" ||
+        req.path.startsWith("/api/")
+      ) {
+        return res.status(404).type("text/plain; charset=utf-8").send("Not found");
+      }
+      return res.sendFile(path.join(distPath, "index.html"));
     });
   }
 

@@ -1,0 +1,18 @@
+# PLAYBOX
+
+> PLAYBOX — Watch • Listen • Enjoy. Stream movies, series, live TV channels, FM radio, and live football in one fast platform.
+
+## Canonical Website
+- [PLAYBOX Home](https://playbox-jk7q.onrender.com/)
+
+## Public Entertainment Features
+- Movies & Trailers (Agasobanuye, HD films, and curated collections)
+- TV Series & Episodes
+- Live TV Channels
+- Live FM Radio (Rwandan & global radio stations)
+- Live Football Portal (Matches, standings, highlights, and news)
+- PLAYBOX PLUS Membership & Advertiser Portal
+
+## Sitemap & Crawler Policies
+- [XML Sitemap](https://playbox-jk7q.onrender.com/sitemap.xml)
+- [Robots Policy](https://playbox-jk7q.onrender.com/robots.txt)
