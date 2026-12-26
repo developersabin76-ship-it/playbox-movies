@@ -816,6 +816,39 @@ service cloud.firestore {
         isOptionalString(data, 'createdAt', 64);
     }
 
+    function isValidAiAssistantSettings(data) {
+      return data.keys().hasAll(['id', 'enabled', 'voiceEnabled', 'persistenceEnabled']) &&
+        data.keys().hasOnly([
+          'id', 'enabled', 'voiceEnabled', 'persistenceEnabled',
+          'welcomeMessageEn', 'welcomeMessageRw', 'defaultLanguage',
+          'maxTurnsPerThread', 'quickSuggestions', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.enabled is bool &&
+        data.voiceEnabled is bool &&
+        data.persistenceEnabled is bool &&
+        isOptionalString(data, 'welcomeMessageEn', 400) &&
+        isOptionalString(data, 'welcomeMessageRw', 400) &&
+        (!('defaultLanguage' in data) || data.defaultLanguage in ['auto', 'en', 'rw']) &&
+        isOptionalNumberRange(data, 'maxTurnsPerThread', 4, 40) &&
+        isOptionalBoundedList(data, 'quickSuggestions', 8) &&
+        isOptionalString(data, 'updatedAt', 64) &&
+        isOptionalString(data, 'updatedBy', 128);
+    }
+
+    function isValidChatThread(data, uid, threadId) {
+      return data.keys().hasAll(['id', 'uid', 'title', 'language', 'messages']) &&
+        data.keys().hasOnly(['id', 'uid', 'title', 'language', 'messages', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == threadId &&
+        data.uid == uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.language in ['auto', 'en', 'rw'] &&
+        data.messages is list && data.messages.size() <= 40 &&
+        isOptionalString(data, 'createdAt', 64) &&
+        isOptionalString(data, 'updatedAt', 64);
+    }
+
     // ---------------------------------------------------------
     // 1. PUBLIC CATALOG COLLECTIONS (Strict published read; Admin write)
     // ---------------------------------------------------------
@@ -1014,6 +1047,17 @@ service cloud.firestore {
         allow update: if isValidId(uid) && isValidId(recId) && isOwner(uid) && isValidRecordingMeta(incoming(), uid, recId) && incoming().uid == existing().uid && incoming().id == existing().id && createdAtImmutable();
         allow delete: if isValidId(uid) && isValidId(recId) && (isOwner(uid) || isAdmin());
       }
+
+      match /ChatThreads/{threadId} {
+        allow get: if isValidId(uid) && isValidId(threadId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(threadId) && isOwner(uid) && isValidChatThread(incoming(), uid, threadId);
+        allow update: if isValidId(uid) && isValidId(threadId) && isOwner(uid) && isValidChatThread(incoming(), uid, threadId) &&
+          incoming().uid == existing().uid &&
+          incoming().id == existing().id &&
+          createdAtImmutable();
+        allow delete: if isValidId(uid) && isValidId(threadId) && isOwner(uid);
+      }
     }
 
     // Authenticated user activity sessions (scoped to owner or admin)
@@ -1129,6 +1173,15 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isAdmin() && isValidId(settingId) && isValidAnalyticsSettings(incoming()) && incoming().id == settingId;
       allow update: if isAdmin() && isValidId(settingId) && isValidAnalyticsSettings(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // PLAYBOX AI Assistant settings: public single-doc get; verified admin-only write
+    match /AiAssistantSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && isValidAiAssistantSettings(incoming()) && incoming().id == settingId;
+      allow update: if isAdmin() && isValidId(settingId) && isValidAiAssistantSettings(incoming()) && incoming().id == existing().id;
       allow delete: if isAdmin() && isValidId(settingId);
     }
 

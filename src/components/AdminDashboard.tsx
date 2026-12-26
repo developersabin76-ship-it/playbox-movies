@@ -39,12 +39,14 @@ import {
   Crown,
   Megaphone,
   Lock,
-  Activity
+  Activity,
+  Bot
 } from 'lucide-react';
 import { AdminSecuritySection } from './AdminSecuritySection';
 import { FirebaseAdminPanel } from './FirebaseAdminPanel';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminAnalyticsConfigPanel } from './AdminAnalyticsConfigPanel';
+import { AdminAIAssistantPanel } from './AdminAIAssistantPanel';
 import { AdminMembershipPanel } from './AdminMembershipPanel';
 import { AdminVideoAdsPanel } from './AdminVideoAdsPanel';
 import { AdminHeaderAdsPanel } from './AdminHeaderAdsPanel';
@@ -113,7 +115,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin
 }) => {
   const [portalToken, setPortalToken] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'users_access' | 'user_analytics' | 'ga4_config' | 'membership_control' | 'advertiser_oversight' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
+  const [activeTab, setActiveTab] = useState<'firebase_cms' | 'users_access' | 'user_analytics' | 'ga4_config' | 'ai_assistant' | 'membership_control' | 'advertiser_oversight' | 'header_ads' | 'video_ads' | 'overview' | 'tmdb' | 'developer' | 'security' | 'movies' | 'series' | 'channels' | 'plans' | 'payments' | 'notifications' | 'settings'>('firebase_cms');
 
   // Filter state for movies list
   const [movieFilterQuery, setMovieFilterQuery] = useState('');
@@ -366,6 +368,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           { id: 'users_access', label: 'Users & Access', icon: Users, highlight: true },
           { id: 'user_analytics', label: 'User Analytics', icon: BarChart3, highlight: true },
           { id: 'ga4_config', label: 'Google Analytics', icon: Activity, highlight: true },
+          { id: 'ai_assistant', label: 'PLAYBOX AI', icon: Bot, highlight: true },
           { id: 'membership_control', label: 'Membership Control', icon: Crown, highlight: true },
           { id: 'advertiser_oversight', label: 'Advertisers & Billing', icon: Megaphone, highlight: true },
           { id: 'header_ads', label: 'Ad Studio', icon: Sparkles, highlight: true },
@@ -726,6 +729,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           TAB: GOOGLE ANALYTICS CONFIGURATION
           ========================================== */}
       {activeTab === 'ga4_config' && <AdminAnalyticsConfigPanel portalToken={portalToken} />}
+
+      {/* ==========================================
+          TAB: PLAYBOX AI ASSISTANT CONTROLS & TELEMETRY
+          ========================================== */}
+      {activeTab === 'ai_assistant' && <AdminAIAssistantPanel portalToken={portalToken} />}
 
       {/* ==========================================
           TAB: MEMBERSHIP & LAUNCH MODE CONTROL

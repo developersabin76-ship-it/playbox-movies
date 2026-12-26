@@ -541,3 +541,27 @@ export async function handleTmdbSearch(req: Request, res: Response) {
     });
   }
 }
+
+export async function searchTmdbForAi(
+  query: string,
+  type: "movie" | "tv" | "multi" = "multi"
+): Promise<any[]> {
+  if (!query.trim()) return [];
+  try {
+    const endpoint = type === "movie" ? "/search/movie" : type === "tv" ? "/search/tv" : "/search/multi";
+    const data = await fetchFromTmdb(endpoint, { query: query.trim(), page: 1, include_adult: false });
+    return Array.isArray(data?.results) ? data.results.slice(0, 10) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getTmdbTrendingForAi(type: "movie" | "tv" = "movie"): Promise<any[]> {
+  try {
+    const endpoint = type === "tv" ? "/tv/popular" : "/trending/movie/week";
+    const data = await fetchFromTmdb(endpoint, { page: 1 });
+    return Array.isArray(data?.results) ? data.results.slice(0, 10) : [];
+  } catch {
+    return [];
+  }
+}

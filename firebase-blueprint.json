@@ -596,6 +596,40 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "reportId", "advertiserUid", "advertiserId", "format", "dateRangeLabel", "impressions", "clicks"]
+    },
+    "AiAssistantSettings": {
+      "title": "AiAssistantSettings",
+      "description": "Global PLAYBOX AI Assistant configuration editable strictly by verified admins and readable by visitors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "voiceEnabled": { "type": "boolean" },
+        "persistenceEnabled": { "type": "boolean" },
+        "welcomeMessageEn": { "type": "string", "maxLength": 400 },
+        "welcomeMessageRw": { "type": "string", "maxLength": 400 },
+        "defaultLanguage": { "type": "string", "enum": ["auto", "en", "rw"] },
+        "maxTurnsPerThread": { "type": "number" },
+        "quickSuggestions": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "enabled", "voiceEnabled", "persistenceEnabled"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Owner-only persisted conversation thread with PLAYBOX AI stored under Users/{uid}/ChatThreads.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "language": { "type": "string", "enum": ["auto", "en", "rw"] },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "title", "language", "messages"]
     }
   },
   "firestore": {
@@ -618,6 +652,7 @@
     "/Users/{uid}/Favorites/{itemId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Per-user favorites subcollection" },
     "/Users/{uid}/ViewingHistory/{contentId}": { "schema": { "$ref": "#/entities/ViewingHistoryEntry" }, "description": "Per-user viewing history subcollection" },
     "/Users/{uid}/Notifications/{notifId}": { "schema": { "$ref": "#/entities/UserNotification" }, "description": "Per-user notifications subcollection" },
+    "/Users/{uid}/ChatThreads/{threadId}": { "schema": { "$ref": "#/entities/ChatThread" }, "description": "Owner-only persisted PLAYBOX AI chat threads" },
     "/Watchlists/{entryId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Locked legacy top-level watchlist path" },
     "/Favorites/{entryId}": { "schema": { "$ref": "#/entities/SavedItem" }, "description": "Locked legacy top-level favorites path" },
     "/ViewingHistory/{entryId}": { "schema": { "$ref": "#/entities/ViewingHistoryEntry" }, "description": "Locked legacy top-level history path" },
@@ -627,6 +662,7 @@
     "/Notifications/{notifId}": { "schema": { "$ref": "#/entities/UserNotification" }, "description": "Global announcements and user notifications" },
     "/AppSettings/{settingId}": { "schema": { "$ref": "#/entities/AppSetting" }, "description": "Platform-wide public settings (admin-write only)" },
     "/AnalyticsSettings/{settingId}": { "schema": { "$ref": "#/entities/AnalyticsSettings" }, "description": "Dynamic Google Analytics 4 property configuration (public read for runtime tag init; admin-only write)" },
+    "/AiAssistantSettings/{settingId}": { "schema": { "$ref": "#/entities/AiAssistantSettings" }, "description": "PLAYBOX AI Assistant runtime settings (public get; admin-only write)" },
     "/MembershipSettings/{settingId}": { "schema": { "$ref": "#/entities/MembershipSettings" }, "description": "PLAYBOX FREE & PLUS membership settings and Launch Mode config" },
     "/UserSessions/{sessionId}": { "schema": { "$ref": "#/entities/UserSession" }, "description": "Authenticated user active session durations and visited sections" },
     "/AdminUsers/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Trusted admin role registry" },

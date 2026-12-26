@@ -1,4 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
+
+const PlayboxAIAssistant = React.lazy(() =>
+  import('./components/ai/PlayboxAIAssistant').then((m) => ({ default: m.PlayboxAIAssistant }))
+);
 import { Header } from './components/Header';
 import { SideDock } from './components/SideDock';
 import { MembershipPage } from './components/MembershipPage';
@@ -391,6 +395,22 @@ export default function App() {
     ...movies.filter((m) => watchlist.includes(m.id)),
     ...series.filter((s) => watchlist.includes(s.id))
   ], [movies, series, watchlist]);
+
+  const combinedCatalogMovies = useMemo(() => {
+    const seen = new Set<string>();
+    const out: MovieItem[] = [];
+    for (const m of [...firestoreMovies, ...movies]) {
+      if (!seen.has(m.id)) {
+        seen.add(m.id);
+        out.push(m);
+      }
+    }
+    return out;
+  }, [firestoreMovies, movies]);
+
+  const hasVisibleRadioMiniPlayer = Boolean(
+    activeRadioStation && !isRadioMiniDismissed && activeTab !== 'radio'
+  );
 
   // Reflect signed-in Firebase profile & admin-granted tier in header/mobile displays
   const effectiveUser: UserProfile = useMemo(() => {
@@ -823,6 +843,56 @@ export default function App() {
           hideOnRadioPage={activeTab === 'radio'}
           onOpenRadioPage={() => setActiveTab('radio')}
         />
+      )}
+
+      {/* Lazy-Loaded PLAYBOX AI — Smart Entertainment Assistant */}
+      {activeTab !== 'admin' && !isLoading && (
+        <Suspense fallback={null}>
+          <PlayboxAIAssistant
+            currentPage={activeTab}
+            currentContentTitle={
+              selectedMovie?.title || selectedSeries?.title || selectedChannel?.name || undefined
+            }
+            hasRadioMiniPlayer={hasVisibleRadioMiniPlayer}
+            movies={combinedCatalogMovies}
+            series={series}
+            channels={channels}
+            onOpenMovie={(mov) => {
+              setSelectedMovie(mov);
+              setActiveTab('movies');
+            }}
+            onOpenSeries={(ser) => {
+              setSelectedSeries(ser);
+              setSelectedSeasonNumber(1);
+              setSelectedEpisodeNumber(1);
+              setActiveTab('series');
+            }}
+            onOpenChannel={(ch) => {
+              setSelectedChannel(ch);
+              setActiveTab('channels');
+            }}
+            onOpenMatch={(matchId) => {
+              setFootballInitialSection('home');
+              setSelectedMatchId(matchId);
+              setActiveTab('matches');
+            }}
+            onNavigateTab={(tab) => {
+              if (tab === 'matches') {
+                setFootballInitialSection('home');
+                setSelectedMatchId(null);
+              } else if (tab === 'news') {
+                setFootballInitialSection('news');
+                setSelectedMatchId(null);
+              }
+              setActiveTab(tab);
+            }}
+            onSearchMovie={(query) => {
+              setSearchInitialCategory('Movies');
+              setSearchInitialQuery(query);
+              setActiveTab('search');
+            }}
+          />
+        </Suspense>
       )}
 
       {/* ==========================================

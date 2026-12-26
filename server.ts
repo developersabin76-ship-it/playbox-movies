@@ -16,6 +16,7 @@ import { moviesRouter } from "./src/server/api/moviesRouter.js";
 import { adminRouter } from "./src/server/api/adminRouter.js";
 import { userLibraryRouter } from "./src/server/api/userLibraryRouter.js";
 import { adEventsRouter } from "./src/server/api/adEventsRouter.js";
+import { aiChatRouter } from "./src/server/api/aiChatRouter.js";
 
 import { REAL_AGASOBANUYENOW_MOVIES } from "./src/data/realAgasobanuyeNowMovies.js";
 import {
@@ -119,7 +120,12 @@ async function startServer() {
   // Global authentication & rate limiting middleware (skip rate limit for high-frequency HLS/media stream chunks)
   app.use(authenticateToken);
   app.use("/api", (req: Request, res: Response, next: NextFunction) => {
-    if (req.path === "/tv/hls-proxy" || req.path === "/media/stream-proxy" || req.path === "/radio/stream") {
+    if (
+      req.path === "/tv/hls-proxy" ||
+      req.path === "/media/stream-proxy" ||
+      req.path === "/radio/stream" ||
+      req.path.startsWith("/ai/")
+    ) {
       return next();
     }
     return apiRateLimiter(req, res, next);
@@ -131,6 +137,7 @@ async function startServer() {
   app.use("/api/admin", adminRouter);
   app.use("/api/user", userLibraryRouter);
   app.use("/api/ad-events", adEventsRouter);
+  app.use("/api/ai", aiChatRouter);
 
   // Initialize Gemini AI Client lazily or safely
   let ai: GoogleGenAI | null = null;

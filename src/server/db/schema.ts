@@ -367,6 +367,17 @@ export function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS idx_ad_events_adv_day ON ad_events(advertiser_uid, day_key, is_test_data);
     CREATE INDEX IF NOT EXISTS idx_campaign_daily_adv ON campaign_daily_stats(advertiser_uid, day_key, is_test_data);
     CREATE INDEX IF NOT EXISTS idx_ad_audit_logs_time ON ad_audit_logs(created_at);
+
+    CREATE TABLE IF NOT EXISTS ai_assistant_daily_stats (
+      day_key TEXT PRIMARY KEY,
+      total_requests INTEGER NOT NULL DEFAULT 0,
+      tool_calls INTEGER NOT NULL DEFAULT 0,
+      error_count INTEGER NOT NULL DEFAULT 0,
+      estimated_tokens INTEGER NOT NULL DEFAULT 0,
+      rw_requests INTEGER NOT NULL DEFAULT 0,
+      en_requests INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Seed default genres
